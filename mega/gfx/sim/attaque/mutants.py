@@ -32,7 +32,7 @@ MUTANTS = [
 VARIANTES = {
  "M1": [("~|wqn[3:2] & ~|vqn[3:2];", "(wqn <= 4'd5) & (vqn <= 4'd5);")],
  "M2": [("(vqn == 0) & ~w1 & ~w2 & ~w3;", "(vqn == 0) & ~w1 & ~w2;")],
- "M3": [("(p_w ? (rdo == 10'd0 && place_w) : 1'b1)", "(p_w ? (place_w) : 1'b1)")],
+ "M3": [("(p_w ? (rdo == 10'd0 && place_w) : 1'b1)", "(p_w ? (place_w) : 1'b1)"), ("(rdo == 10'd0 && place_w && vq_fini)", "(place_w && vq_fini)")],
  "M4": [("(tv & x_go & (xs == ts))", "1'b0")],
  "M8": [("((besoin & ~e0[TW +: 16]) == 16'd0), ok1 = e1[TW+17] | ((besoin & ~e1[TW +: 16]) == 16'd0)", "((besoin & e0[TW +: 16]) != 16'd0), ok1 = e1[TW+17] | ((besoin & e1[TW +: 16]) != 16'd0)")],
  "E1": [("wire memes = |mm;", "wire memes = 1'b0;")],
