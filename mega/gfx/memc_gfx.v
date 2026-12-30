@@ -157,7 +157,8 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
         else if (vqn > {2'b00, kV}) begin op_s = O_WR; xl_s = vq_l[vqk]; q2_s = 1'b1; end
         else if (fs == F_RD & pret_w & enc & (on + kR < NQ) & vol_ok) begin op_s = O_RD; xl_s = fa[20:3] + {16'd0, kR}; end
         else if (fs == F_FL & pret_w & enc) begin op_s = O_FL; xl_s = fa[20:3] + {16'd0, kR}; end
-        else if ((hn > {6'd0, kH}) & vol_ok & (vfn < 7'd40)) begin op_s = O_HI; xl_s = hl + {16'd0, kH}; end
+        else if (ini[LS] & (hn > {6'd0, kH}) & vol_ok & (vfn < 7'd40)) begin           // ini : pas de prechargement tant que les etiquettes s'effacent (faute F2)
+            op_s = O_HI; xl_s = hl + {16'd0, kH}; end
     end
     wire [LS-1:0] xs = xl[LS-1:0], ts = txl[LS-1:0];
     wire [TW-1:0] xt = xl[17:LS];
