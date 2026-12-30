@@ -86,7 +86,7 @@ Elle peut écrire le Verilog et le simuler (Icarus Verilog 12 ou plus, Python av
 
 1. **Finir le GPU de portage** (`mega/gfx/`, état détaillé dans son `LISEZMOI.md`). Les moteurs sont modifiés et le cache est branché en simulation. Reste, dans cet ordre :
    - **fréquence : tenue** (30/12/2026, Verilog de `a39a0bc`). GPU complet avec le cache : `clk_core` à **75,01 MHz** pour 74,25 demandés au placement 3, 0 point en retard. Marge mince (+ 0,137 ns), à recontrôler avec le CPU, l'arbitre et l'IP ;
-   - **cache sur l'arbitre et l'IP** : `mega/essai_gpu/`, simulé en entier (image relue identique au modèle, 157 855 paquets du CPU justes, 0 violation du protocole de l'IP, modèle simplifié). **À faire sur le Mac** : `bash mega/essai_gpu/construire.sh`, puis `bash mega/essai_gpu/charger.sh 30`, et regarder l'écran HDMI ;
+   - **cache sur l'arbitre et l'IP** : `mega/essai_gpu/`, simulé en entier, écran actif (2 images relues identiques au modèle, 385 280 paquets du CPU justes, 0 violation du protocole de l'IP, modèle simplifié ; pannes volontaires détectées). Synthèse du 30/12/2026 au placement 3 : `clk_core` 74,85 MHz tenu avec la vraie IP ; seul `essai_cpu` ratait 100 MHz, corrigé depuis. **À faire sur le Mac** : `bash mega/essai_gpu/construire.sh`, puis `bash mega/essai_gpu/charger.sh 30`, et regarder l'écran HDMI ;
    - trou de couverture : le mutant E2 de `sim/attaque/` (file d'écriture pleine acceptée) n'est plus détecté.
 2. Rejouer `outils/test_rapide_emu.py` (10 minutes) dans une copie faite par `mega/outils/arbre.sh`.
 3. Finir la suite de référence : `python3 outils/run_tests_par.py -j N` dans cette même copie.
