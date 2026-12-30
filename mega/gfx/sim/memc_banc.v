@@ -21,7 +21,12 @@ module im1gfx_sdram #(parameter integer CLK_HZ=74_250_000, TRC_PS=70_000, TRAS_P
     .h_s0(h_s0), .h_s1(h_s1), .h_w(h_w), .h_r(h_r), .h_pas(h_pas), .d2_v(d2_v), .d2_a(d2_a), .d2_d(d2_d),
     .m_v(mv), .m_we(mw), .m_a(ma), .m_d(md), .m_m(mm), .m_r(mr), .r_v(rv), .r_d(rd), .r_r(rr), .repos(rp));
   im1gfx_ecrd u_ecrd (.clk(clk), .rst_n(rst_n), .i_v(mv), .i_we(mw), .i_a(ma), .i_d(md), .i_m(mm), .i_r(mr), .o_v(ev), .o_we(ew), .o_a(ea), .o_d(ed), .o_m(em), .o_r(er), .vide(evd));
-  ddr_modele u_ddr (.clk(clk), .rst_n(rst_n), .pret(dp), .m_v(ev), .m_we(ew), .m_a(ea), .m_d(ed), .m_m(em), .m_r(er), .r_v(rv), .r_d(rd), .r_r(rr), .vide(dv));
+`ifdef ARB
+  ddr_arb u_ddr (                              // pont, arbitre reel (mega/mem) et modele de l'IP
+`else
+  ddr_modele u_ddr (
+`endif
+    .clk(clk), .rst_n(rst_n), .pret(dp), .m_v(ev), .m_we(ew), .m_a(ea), .m_d(ed), .m_m(em), .m_r(er), .r_v(rv), .r_d(rd), .r_r(rr), .vide(dv));
   // ---- recopie au repos ----
   integer ne = 0, vs, vj, n_vid = 0; reg sale = 0; reg [40:0] ve; reg [20:0] w; reg [31:0] v; reg [1:0] rep = 0;
   always @(posedge clk) begin if (rst_n & mv & mw & mr) ne = ne + 1; if (u_mem.x_go | u_mem.op == 1) sale <= 1; end
