@@ -160,14 +160,18 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
         else if (ini[LS] & (hn > {6'd0, kH}) & vol_ok & (vfn < 7'd40)) begin           // ini : pas de prechargement tant que les etiquettes s'effacent (faute F2)
             op_s = O_HI; xl_s = hl + {16'd0, kH}; end
     end
+    // Copies du numero d'ensemble de T : chaque voie lit une RAM de 256 lignes, une seule bascule en pilotait trop. syn_preserve : l'outil ne doit pas les refondre.
+    reg  [LS-1:0] ts0 /* synthesis syn_preserve = 1 */;
+    reg  [LS-1:0] ts1 /* synthesis syn_preserve = 1 */;
+    reg  [LS-1:0] tsl /* synthesis syn_preserve = 1 */;
     wire [LS-1:0] xs = xl[LS-1:0], ts = txl[LS-1:0];
     wire [TW-1:0] xt = xl[17:LS];
     // ---- T : etiquettes, lignes attendues par la file d'ordre, voie la plus ancienne ----
-    wire [TW+18:0] tl0 = t0[ts], tl1 = t1[ts];
+    wire [TW+18:0] tl0 = t0[ts0], tl1 = t1[ts1];
     reg  [TW+18:0] e0, e1; reg [3:0] pin0, pin1; reg lruq, sal0, sal1, fer0, fer1;   // pin : 4 groupes de 4 lignes attendues ; sal : a recopier ; fer : remplissage en cours
     reg  [3:0]   pin0_n, pin1_n; always @* begin pin0_n = 0; pin1_n = 0; for (k = 0; k < NQ; k = k + 1) if (ov[k] && oa[k][LS:1] == ts) begin if (oa[k][0]) pin1_n[k & 3] = 1'b1; else pin0_n[k & 3] = 1'b1; end end
     wire         gel, rate, tue;                                                     // X attend (T aussi) ; X jete ; T jete
-    always @(posedge clk) if (~gel | rate) begin e0 <= tl0; e1 <= tl1; pin0 <= pin0_n; pin1 <= pin1_n; lruq <= lru[ts]; sal0 <= tl0[TW+18] & (|tl0[TW +: 16]); sal1 <= tl1[TW+18] & (|tl1[TW +: 16]); fer0 <= tl0[TW+18] & tl0[TW+16]; fer1 <= tl1[TW+18] & tl1[TW+16]; end
+    always @(posedge clk) if (~gel | rate) begin e0 <= tl0; e1 <= tl1; pin0 <= pin0_n; pin1 <= pin1_n; lruq <= lru[tsl]; sal0 <= tl0[TW+18] & (|tl0[TW +: 16]); sal1 <= tl1[TW+18] & (|tl1[TW +: 16]); fer0 <= tl0[TW+18] & tl0[TW+16]; fer1 <= tl1[TW+18] & tl1[TW+16]; end
     // comparaison des etiquettes faite en T, dans le meme cycle que leur lecture : X part de deux bascules
     reg          h0, h1; always @(posedge clk) if (~gel | rate) begin h0 <= tl0[TW+18] & (tl0[TW-1:0] == txl[17:LS]); h1 <= tl1[TW+18] & (tl1[TW-1:0] == txl[17:LS]); end
     wire         hit = h0 | h1;
@@ -257,7 +261,7 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     end
     assign repos = (fs == F_ID) & ~p_v & ~w1 & ~w2 & ~w3 & (wqn == 0) & (vqn == 0) & (on == 0) & (vfn == 0) & ~y_w & ~y_r & ~m_v & ~ar_we & (hn == 0);
     always @(posedge clk or negedge rst_n) if (!rst_n) begin
-        ini <= 0; init_done <= 0; fr_d <= 1'b0; fr_l <= 0; tv <= 1'b0; top <= O_NO; op <= O_NO; txl <= 18'd0; xl <= 18'd0; tq2 <= 1'b0; q2 <= 1'b0; c_ack <= 0; c_wreq <= 0; c_rvalid <= 0; fs <= F_ID; p_v <= 1'b0; res1 <= 3'd0; ns1 <= 3'd0; fp <= 0; fa <= 0; fn <= 0; rdo <= 0; fc <= 0; fm <= 0; ffirst <= 0;
+        ini <= 0; init_done <= 0; fr_d <= 1'b0; fr_l <= 0; tv <= 1'b0; top <= O_NO; op <= O_NO; txl <= 18'd0; ts0 <= 0; ts1 <= 0; tsl <= 0; xl <= 18'd0; tq2 <= 1'b0; q2 <= 1'b0; c_ack <= 0; c_wreq <= 0; c_rvalid <= 0; fs <= F_ID; p_v <= 1'b0; res1 <= 3'd0; ns1 <= 3'd0; fp <= 0; fa <= 0; fn <= 0; rdo <= 0; fc <= 0; fm <= 0; ffirst <= 0;
         w1 <= 0; w1l <= 0; w1a <= 0; w1p <= 0; w2 <= 0; w2l <= 0; w2a <= 0; w2p <= 0; w3 <= 0; w3l <= 0; w3a <= 0; w3d <= 0; w3b <= 0; wa_nz <= 1'b0; va_nz <= 1'b0; wa_m <= 0; fd <= 0; fb <= 0; w1d <= 0; w2d <= 0; w1b <= 0; w2b <= 0; va_m <= 0; vqw <= 0; vqr <= 0; vqn <= 0; wqw <= 0; wqr <= 0; wqn <= 0; ov <= 0; ordy <= 0; ow <= 0; or_ <= 0; on <= 0; vfw <= 0; vfr <= 0; vfn <= 0;
         ss <= 0; sl <= 0; sn <= 0; smw <= 0; smr <= 0; smn <= 0; so <= 0; sow <= 0; son <= 0; sfw <= 0; sfr <= 0; sfn <= 0; sfres <= 0; hn <= 0; hl <= 0; ha0 <= 0; ha1 <= 0; hs0 <= 0; hs1 <= 0; hw <= 0; hr0 <= 0; hr1 <= 0; he <= 0; hp <= 0; hav0 <= 0; hav1 <= 0; hk <= 0; hmax <= 13'sd8;
         y_w <= 0; y_r <= 0; y_k <= 0; m_v <= 0; m_we <= 0; q1v <= 0; lv <= 0; nv <= 0; li <= 0; ll <= 0; lc <= 0; c_rdata <= 0; c_rdata0 <= 0;
@@ -325,7 +329,7 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
         // (il ne fait que charger une ligne de trop). h_v n'entre donc plus dans la logique de X (chemin C).
         if (~gel | rate) begin
             op <= (tv & ~tue & ~(top == O_HI & h_v)) ? top : O_NO; xl <= txl; q2 <= tq2;
-            tv <= (op_s != O_NO) & ~tue & ~(op_s == O_HI & h_v); top <= op_s; txl <= xl_s; tq2 <= q2_s;
+            tv <= (op_s != O_NO) & ~tue & ~(op_s == O_HI & h_v); top <= op_s; txl <= xl_s; ts0 <= xl_s[LS-1:0]; ts1 <= xl_s[LS-1:0]; tsl <= xl_s[LS-1:0]; tq2 <= q2_s;
         end else if (h_v) begin                                                      // X attend : les prechargements de l'ancien descripteur sont jetes sur place
             if (op == O_HI) op <= O_NO;
             if (top == O_HI) tv <= 1'b0;
