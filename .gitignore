@@ -1,0 +1,13 @@
+# macOS
+.DS_Store
+
+# Simulation et Python
+build/
+__pycache__/
+*.vcd
+*.vvp
+.venv/
+
+# Gowin EDA
+impl/
+*.gprj.user
