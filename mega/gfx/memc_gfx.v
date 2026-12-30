@@ -198,10 +198,13 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     wire         byp  = (op == O_FL) & ~hit & ~f_part0;                             // ligne constante entiere : directement en memoire
     wire         rempl = (op == O_RD & ~r_ok & ~(hit & eP)) | (op == O_HI & (hit ? (~eF & ~eP) : ~vlk));                        // lire la ligne en memoire
     wire         neuf  = ((op == O_RD) | is_w | (op == O_HI & ~vlk)) & ~hit;        // prendre une voie
-    wire         sc_wb = (op == O_SC) & hit & (|eD);
+    wire         sc_wb = (op == O_SC) & (h1 ? sal1 : (h0 & sal0));                  // sal : V et au moins un bit D, calcule en T
     wire         besB  = (neuf & v_sale) | sc_wb;                                   // lire une ligne du cache pour l'ecrire en memoire
     wire         b_veut;                                                            // l'etage de sortie veut le port B
-    assign       gel  = ((besB | byp | rempl | (op == O_SC)) & ~y_fin) | (besB & b_veut);
+    // X attend. Une lecture, un prechargement ou une ecriture constante attend que Y soit libre meme s'il n'en a finalement pas besoin : l'autorisation d'avancer ne
+    // depend donc plus de « ligne complete ? » (r_ok, 16 bits), le chemin le plus long de la synthese du 30/12/2026. r_ok ne sert plus qu'a dire quoi envoyer.
+    wire         veut_y = (op == O_SC) | (op == O_RD) | (op == O_HI) | (op == O_FL) | (neuf & v_sale);
+    assign       gel  = (veut_y & ~y_fin) | (besB & b_veut);
     assign       rate = neuf & vlk;
     wire         x_go = (op != O_NO) & ~rate & ~gel;
     assign       tue  = rate | (tv & x_go & (xs == ts));
