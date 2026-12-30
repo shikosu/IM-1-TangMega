@@ -2,6 +2,7 @@
 //  VERSION DE PORTAGE (Tang Mega 138K) de coeurs/gfx/tri_gfx.v, pour le cache memc_gfx.v devant la DDR3. Differences, et rien d'autre :
 //    - ecriture double : couleur et Z d'une travee partent ensemble (dz2, addr2, wdata2), sauf si les deux plans sont a moins de 256 demi-mots ;
 //    - annonce de la boite du triangle, ou de chaque travee si la boite depasse 64 pixels (h_go, h_a0, h_a1, ...) : le cache la charge d'avance ;
+//    - busy sort d'une bascule, et descend un cycle plus tard (frequence) ;
 //    - plus de limite de page SDRAM dans la longueur des rafales ; pix_add sur 3 bits (jusqu'a 4 demi-mots par cycle).
 //  Registres, commandes et images : inchanges. Voir : diff coeurs/gfx/tri_gfx.v mega/gfx/tri_gfx.v
 // =============================================================================
@@ -186,7 +187,7 @@ module im1gfx_tri #(
     input  wire         tx,                  // avec go : TRI_TEX ; 0 : TRI_2D
     input  wire         go,                  // impulsion : dessiner (seulement si rdy = 1)
     output wire         rdy,                 // 1 : les sommets peuvent être écrits et go donné (même pendant le dessin du triangle précédent)
-    output wire         busy,                // 1 de go + 1 cycle jusqu'à la fin de toutes les rafales
+    output reg          busy,                // 1 de go + 1 cycle jusqu'à la fin de toutes les rafales + 1 cycle (registre)
     // ---- contexte du moteur : stable tant que busy = 1 (l'interpréteur attend la fin avant de le changer) ----
     input  wire [15:0]  st,                  // SET_STATE (rapport 18) : [0] test Z, [1] écriture Z, [2] Gouraud, [3] faces arrière, [4] tramage, [5] mélange,
                                              //   [6] perspective, [8:7] mode de mélange, [9] filtrage par tramage, [10] étiquette de Z, [12:11] sa valeur
@@ -895,7 +896,9 @@ module im1gfx_tri #(
         end
     endfunction
     wire [31:0] mel = {melange(qO[15:0], qC[31:16], bl), melange(qE[15:0], qC[15:0], bl)};
-    assign busy = gp | (fs != F_IDLE) | (n_att != 2'd0) | h1;
+    // busy sort d'une bascule : il choisit le client n° 2 de la mémoire (adresse, données, masques), un chemin trop long s'il part de fs et n_att.
+    // Montée : go est vu un cycle avant gp, donc busy monte au même cycle qu'avant. Descente : un cycle plus tard, sans danger (le moteur attend 0).
+    always @(posedge clk or negedge rst_n) if (!rst_n) busy <= 1'b0; else busy <= go | gp | (fs != F_IDLE) | (n_att != 2'd0) | h1;
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin

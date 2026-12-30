@@ -1,6 +1,6 @@
 // =============================================================================
 //  VERSION DE PORTAGE (Tang Mega 138K) de coeurs/gfx/moteur_gfx.v, pour le cache memc_gfx.v devant la DDR3. Differences, et rien d'autre :
-//    - CLEAR et FILL : ecriture constante (fill, fill_c, fill_m), sans envoyer les mots un par un ; GFX_PIX est compte a l'acquittement ;
+//    - CLEAR et FILL : ecriture constante (fill, fill_c, fill_m), sans envoyer les mots un par un ; GFX_PIX est compte un cycle apres l'acquittement ;
 //    - BLIT : annonce du rectangle lu et ecrit (h_go, h_a0, h_s0, ...) : le cache le charge d'avance ;
 //    - plus de limite de page SDRAM dans la longueur des rafales.
 //  Registres, commandes et images : inchanges. Voir : diff coeurs/gfx/moteur_gfx.v mega/gfx/moteur_gfx.v
@@ -763,7 +763,8 @@ module im1gfx_moteur #(
     assign      fill_c = bx_c;
     assign      fill_m = {(bwl == 22'd0) & bx_eo, bfirst & bx_pd};
     wire        f_ack  = ack & fill;
-    wire [9:0]  f_np   = f_ack ? ({len, 1'b0} - {9'd0, fill_m[0]} - {9'd0, fill_m[1]}) : 10'd0;
+    reg  [9:0]  f_np;                              // un cycle apres f_ack (registre : frequence) ; bx_busy retombe au plus tot au cycle ou pix_hi est a jour
+    always @(posedge clk or negedge rst_n) if (!rst_n) f_np <= 10'd0; else f_np <= f_ack ? ({len, 1'b0} - {9'd0, fill_m[0]} - {9'd0, fill_m[1]}) : 10'd0;
     wire [10:0] lo_sum = {3'd0, pix_lo} + {9'd0, incr} + {8'd0, pix_add} + {1'b0, f_np};     // pix_add : mots écrits par TRI_2D (jamais en même temps)
     // prechargement d'un BLIT : tout le rectangle visible, des que la 1re ligne est connue
     reg         h_1;
