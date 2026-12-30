@@ -109,7 +109,9 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     // choisie des qu'il reste au plus 7 mots a la rafale en cours ; pas avant, sinon la fenetre du CPU (client 1) attendrait une rafale de plus.
     reg         p_v, p_w, p_d2, p_f; reg [1:0] p_c; reg [20:0] p_a, p_a2; reg [8:0] p_n; reg [15:0] p_fc; reg [1:0] p_fm;
     wire        prend = ~p_v & gany & init_done & ((fs == F_ID) | (fn[8:3] == 6'd0));
-    wire        pick = (fs == F_ID) & p_v & (p_w ? (rdo == 10'd0 && place_w) : 1'b1);
+    // Une ecriture attend aussi que le 2e plan des ecritures doubles d'avant soit dans le cache : l'etage S sert wq avant vq, elle passerait devant (faute F1 de sim/attaque).
+    wire        vq_fini = (vqn == 4'd0) & ~(w1 & w1d) & ~(w2 & w2d) & ~(w3 & w3d);
+    wire        pick = (fs == F_ID) & p_v & (p_w ? (rdo == 10'd0 && place_w && vq_fini) : 1'b1);
     always @(posedge clk) if (~p_v) begin p_c <= gp; p_w <= gw; p_d2 <= gd2; p_f <= gf; p_a <= ga; p_n <= gn; p_a2 <= d2_a; p_fc <= f_c; p_fm <= f_m; end
     // ---------------- balayage ----------------
     reg  [255:0] sf [0:31]; reg [4:0] sfw, sfr; reg [5:0] sfn, sfres;                // FIFO de paquets ; sfres : places reservees
