@@ -360,6 +360,8 @@ Conclusions :
 
 ## 12. Questions pour l'utilisateur
 
+*Mise à jour du 30/12/2026 : la question 1 est tranchée, l'utilisateur accepte. La suite est dans `mega/gfx/`. Le GPU complet avec le cache n'atteint que 70,7 MHz : voir `mega/gfx/LISEZMOI.md`.*
+
 1. **Accepter de modifier `tri_gfx.v` et `moteur_gfx.v`** (≈ 90 lignes de différence en tout) ? *Oui* : gain partout (3D Z × 0,51). *Non* : cache seul, de préférence avec des lignes de 128 octets ; bureau et modeleur gagnent, les démos ne gagnent presque rien (× 0,97), et les petits triangles Z isolés sont 20 à 35 % **plus lents** qu'aujourd'hui.
 2. **Après un reset en plein CLEAR ou FILL, accepter que les écritures déjà en file se terminent** (≈ 2 Ko au plus, dans le rectangle demandé) ? *Oui* : rien à faire dans le cache, adapter F4. *Non* : ajouter au cache un signal d'annulation qui jette l'écriture constante et vide la file ; fréquence à revérifier.
 3. **tb_g2dfifo suppose qu'un CLEAR 512 × 512 est lent** (§ 4). Accepter d'adapter ce banc (retenir le moteur par WAIT_VBL, comme sa partie F2 le fait déjà) ? *Non* : il faudrait brider le CLEAR.

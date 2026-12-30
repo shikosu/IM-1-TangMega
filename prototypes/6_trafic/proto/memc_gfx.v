@@ -57,7 +57,7 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     // ---------------- etiquettes : {V, F, P, D[15:0], tag} (RAM distribuee, lecture asynchrone) ----------------
     reg  [TW+18:0] t0 [0:NS-1] /* synthesis syn_ramstyle = "distributed_ram" */;
     reg  [TW+18:0] t1 [0:NS-1] /* synthesis syn_ramstyle = "distributed_ram" */;
-    reg  [NS-1:0]  lru;                            // voie a jeter
+    reg  [NS-1:0]  lru = {NS{1'b0}};             // voie a jeter ; valeur de depart obligatoire : le prechargement remplit les 2 voies sans la mettre a jour
     reg  [LS:0]    ini;                            // effacement des etiquettes au depart
     // ---------------- donnees : 8 BSRAM de 2 x NS mots de 32 bits, port A ecriture par demi-mot, port B lecture ----------------
     reg  [255:0] dm [0:2*NS-1];

@@ -15,7 +15,7 @@ Mettre le CPU, les entrées/sorties, la carte graphique et l'OS (Irchystem) sur 
 | USB | Un port au départ (USB-A soudé), le deuxième plus tard sur J13. Plan B : une Tang Nano 20K gardée pour l'USB seulement |
 | Son et UART | Sur la Mega dans tous les cas |
 | LED et boutons | PMOD-LEDx8 sur PMOD0 = 6 LED habituelles + « horloges stables » + « DDR3 prête » ; les 3 boutons du Dock = reset, S1, S2 |
-| Cache | Prototype à lancer dès que l'étude du trafic est rendue, sans redemander |
+| Cache | Prototype accepté. **`tri_gfx.v` et `moteur_gfx.v` modifiés dans la version de portage** (`mega/gfx/`), accord du 30/12/2026 |
 
 Carte : Dock 31005, puce GW5AST-LV138PG484AC1/I0 version **C**. Ne pas retirer le radiateur du module.
 
@@ -24,6 +24,7 @@ Carte : Dock 31005, puce GW5AST-LV138PG484AC1/I0 version **C**. Ne pas retirer l
 | Dossier | Contenu |
 |---|---|
 | `coeurs/` | Copie de référence de l'IM-1 + GPU v2 + `LINE_V` (voir `ORIGINES.md`). **Ne pas modifier pour le portage** |
+| `mega/gfx/` | GPU de portage : moteurs modifiés, cache, bancs, synthèse d'essai. Voir son `LISEZMOI.md` |
 | `mega/test_ddr3/` | Test DDR3 maison : sources, simulation, mesures |
 | `rapports/` | Un rapport par sujet : carte et brochage, primitives et horloges, mémoire, liaison et E/S, OS, trafic du GPU |
 | `prototypes/` | Essais des agents. Code de recherche, **pas à livrer tel quel** ; les `.patch` s'appliquent sur `coeurs/`. Les scripts contiennent des chemins du Mac à adapter |
@@ -54,8 +55,8 @@ Conséquence : demander et écrire par groupes de paquets voisins. Le prototype 
 |---|---|---|---|---|---|---|
 | × 0,53 | × 0,49 | × 0,46 à 0,49 | × 0,51 | × 0,30 à 0,48 | × 0,09 | × 0,57 à 0,70 |
 
-  Le cache seul ne suffit pas : sans modifier `tri_gfx.v` et `moteur_gfx.v`, les petits triangles avec Z sont 26 à 36 % plus lents. Synthèse du cache seul : 77,98 MHz pour 74,25 demandés, 32 BSRAM.
-  `tb_ggeo`, `tb_gtri_z` et `tb_g2d` ont été rejoués avec succès depuis un clone neuf du dépôt.
+  Le cache seul ne suffit pas : sans modifier `tri_gfx.v` et `moteur_gfx.v`, les petits triangles avec Z sont 26 à 36 % plus lents. Synthèse du cache seul : 77,98 MHz pour 74,25 demandés ; **GPU complet avec le cache : 70,7 MHz au mieux, pas encore assez**.
+- **GPU de portage** (`mega/gfx/`) : 34 bancs officiels sur 35 OK, dont l'image 720p pendant que le moteur dessine et que le CPU utilise la fenêtre. Échec : `tb_g2dfifo`.
 
 ## 4. Points à ne pas oublier
 
@@ -78,12 +79,12 @@ Elle peut écrire le Verilog et le simuler (Icarus Verilog 12 ou plus, Python av
 
 ## 6. Suite
 
-1. **Finir le prototype du cache.** Il existe et il est mesuré, mais il reste, dans cet ordre :
-   - rejouer l'écran 720p (`tb_gimg720`) pendant que le CPU charge la mémoire, avec la règle « 3 paquets GPU » : **non vérifié**. Avec un CPU prioritaire sans limite, l'écran est noir ;
-   - `tb_g2dfifo` **échoue** : F3 suppose un CLEAR lent (hypothèse du banc) ; F4 est un vrai écart, 58 paquets de 32 octets sont encore écrits après un reset en plein CLEAR ;
-   - passer les bancs jamais joués et ceux joués sur une version antérieure (liste au § 4 du rapport) ;
-   - le faire attaquer par un second agent indépendant ;
-   - le brancher sur `mem_arb` et l'IP, puis vérifier 74,25 MHz sur le GPU **complet** (Mac).
+1. **Finir le GPU de portage** (`mega/gfx/`, état détaillé dans son `LISEZMOI.md`). Les moteurs sont modifiés et le cache est branché en simulation. Reste, dans cet ordre :
+   - **fréquence** : GPU complet à 70,7 MHz au mieux pour 74,25 demandés. Ajouter des registres sur les quatre familles de chemins A à D du `LISEZMOI.md`. S'écrit et se simule dans le cloud, se vérifie en synthèse sur le Mac ;
+   - **écran 720p pendant que le CPU charge la mémoire** : non vérifié. `bancs.sh -o "+latl=26 +lign=7 +lige=10 +tref=28 +cpup=1 +gpa=3" tb_gimg720`. Essai lancé le 30/12, pas fini au moment de l'envoi. Avec un CPU prioritaire sans limite, l'écran est noir ;
+   - **`tb_g2dfifo` échoue** : F3 suppose un CLEAR lent (hypothèse du banc) ; F4 est un vrai écart, 58 paquets de 32 octets sont encore écrits après un reset en plein CLEAR. Voir les questions du § 7 ;
+   - faire attaquer le cache par un agent indépendant, qui ne l'a pas écrit ;
+   - brancher le cache sur `mem_arb` et l'IP.
 2. Appliquer le correctif de l'émulateur rapide dans la version de portage, pas dans `coeurs/`.
 3. Finir la suite de référence : `python3 outils/run_tests_par.py -j N` dans une copie de `coeurs/`.
 4. Cœur unique et ses bancs, puis premier bitstream : LED, HDMI, moniteur.
@@ -91,8 +92,7 @@ Elle peut écrire le Verilog et le simuler (Icarus Verilog 12 ou plus, Python av
 
 ## 7. Questions à poser à l'utilisateur
 
-1. Modifier `tri_gfx.v` et `moteur_gfx.v` (environ 90 lignes) dans la version de portage ? Recommandé : oui, le gain en dépend. Registres et logiciels ne changent pas.
-2. Après un reset en plein CLEAR ou FILL, laisser finir les écritures déjà en file (environ 2 Ko, dans le rectangle demandé) ? Sinon, ajouter une annulation au cache et revérifier la fréquence.
-3. Adapter F3 de `tb_g2dfifo`, qui suppose un CLEAR lent ? Sinon, il faudrait brider le CLEAR.
+1. Après un reset en plein CLEAR ou FILL, laisser finir les écritures déjà en file (environ 2 Ko, dans le rectangle demandé) ? Sinon, ajouter une annulation au cache et revérifier la fréquence.
+2. Adapter F3 de `tb_g2dfifo`, qui suppose un CLEAR lent ? Sinon, il faudrait brider le CLEAR.
 
 Resté sur le Mac, hors dépôt : `build/scenes_os.tgz` (17,6 Mo), les 10 scènes de l'OS qui servent d'entrée aux mesures du cache. Les bancs et les opérations élémentaires marchent sans.
