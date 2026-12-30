@@ -80,8 +80,9 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     reg  [NQ-1:0] ov, ordy; reg [LS:0] oa [0:NQ-1]; reg [2:0] of_ [0:NQ-1], ol [0:NQ-1]; reg [1:0] oc [0:NQ-1];
     reg  [OQ-1:0] ow, or_; reg [OQ:0] on;
     // ---------------- lignes ecrites en attente de X ----------------
-    reg  [17:0]  wq_l [0:3]; reg [255:0] wq_d [0:3]; reg [15:0] wq_m [0:3]; reg [1:0] wqw, wqr; reg [2:0] wqn;
-    reg  [17:0]  vq_l [0:3]; reg [255:0] vq_d [0:3]; reg [15:0] vq_m [0:3]; reg [1:0] vqw, vqr; reg [2:0] vqn;      // 2e plan (ecriture double)
+    // 8 places : une ecriture n'est demandee que si wqn <= 3, et 4 lignes au plus sont deja en route (mot demande ce cycle, w1, w2, w3).
+    reg  [17:0]  wq_l [0:7]; reg [255:0] wq_d [0:7]; reg [15:0] wq_m [0:7]; reg [2:0] wqw, wqr; reg [3:0] wqn;
+    reg  [17:0]  vq_l [0:7]; reg [255:0] vq_d [0:7]; reg [15:0] vq_m [0:7]; reg [2:0] vqw, vqr; reg [3:0] vqn;      // 2e plan (ecriture double)
     // ---------------- facade des clients 1 a 3 ----------------
     localparam [1:0] F_ID = 0, F_WR = 1, F_RD = 2, F_FL = 3;
     reg  [1:0]  fs, fp;                            // etat, client servi
@@ -90,7 +91,8 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     reg  [15:0] fc; reg [1:0] fm; reg ffirst;
     reg         w1, w1l; reg [20:0] w1a; reg [1:0] w1p;                                // mot demande : c_wreq = 1 pendant ce cycle
     reg         w2, w2l; reg [20:0] w2a; reg [1:0] w2p;                                // sa donnee est sur c_wdata
-    reg         fd, w1d, w2d; reg [20:0] fb, w1b, w2b; reg [255:0] va_d; reg [15:0] va_m;      // 2e plan
+    reg         w3, w3l; reg [20:0] w3a; reg [31:0] w3_d, w3_d2; reg [1:0] w3_m;       // sa donnee est ici, dans un registre : l'assemblage part de la (chemin A)
+    reg         fd, w1d, w2d, w3d; reg [20:0] fb, w1b, w2b, w3b; reg [255:0] va_d; reg [15:0] va_m;      // 2e plan
     reg [255:0] wa_d; reg [15:0] wa_m;                                                 // ligne en cours d'assemblage
     wire [3:0]  rq = c_req & ~c_ack;
     wire [1:0]  gp = rq[1] ? 2'd1 : rq[2] ? 2'd2 : 2'd3;
@@ -98,7 +100,7 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     wire [20:0] ga = c_addr[gp*21 +: 21]; wire [8:0] gn = c_len[gp*9 +: 9]; wire gw = c_we[gp];
     wire        gd2 = gw & (gp == 2'd2) & d2_v;
     wire        gf = gw & (gp == 2'd2) & f_v & (FILL != 0);
-    wire        place_w = (wqn <= 3'd1) & (vqn <= 3'd1);
+    wire        place_w = ~|wqn[3:2] & ~|vqn[3:2];
     wire        pick = (fs == F_ID) & gany & init_done & (gw ? (rdo == 10'd0 && place_w) : 1'b1);
     // ---------------- balayage ----------------
     reg  [255:0] sf [0:31]; reg [4:0] sfw, sfr; reg [5:0] sfn, sfres;                // FIFO de paquets ; sfres : places reservees
@@ -134,14 +136,14 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     wire         kF = (tv & top == O_FR) | (xv & op_q == O_FR);
     wire [9:0]   fz = {1'b0, fn} + {7'd0, fa[2:0]};                                  // mots jusqu'a la fin, depuis le debut de la ligne
     wire         enc = (kR == 2'd0) | (kR == 2'd1 & fz > 10'd8) | (kR == 2'd2 & fz > 10'd16);
-    wire         pret_w = (wqn == 0) & (vqn == 0) & ~w1 & ~w2;
-    wire [1:0]   wqk = wqr + kW, vqk = vqr + kV;
+    wire         pret_w = (wqn == 0) & (vqn == 0) & ~w1 & ~w2 & ~w3;
+    wire [2:0]   wqk = wqr + {1'b0, kW}, vqk = vqr + {1'b0, kV};
     always @* begin
         op_s = O_NO; xl_s = {{TW{1'b0}}, vh[LS:1]}; q2_s = 1'b0;
         if (fr_v & ~kF) op_s = O_FR;
         else if (ss & (sn > {4'd0, kS}) & ({1'b0, sfres} + {5'd0, kS} < 7'd32) & vol_ok) begin op_s = O_SC; xl_s = sl + {16'd0, kS}; end
-        else if (wqn > {1'b0, kW}) begin op_s = O_WR; xl_s = wq_l[wqk]; end
-        else if (vqn > {1'b0, kV}) begin op_s = O_WR; xl_s = vq_l[vqk]; q2_s = 1'b1; end
+        else if (wqn > {2'b00, kW}) begin op_s = O_WR; xl_s = wq_l[wqk]; end
+        else if (vqn > {2'b00, kV}) begin op_s = O_WR; xl_s = vq_l[vqk]; q2_s = 1'b1; end
         else if (fs == F_RD & pret_w & enc & (on + kR < NQ) & vol_ok) begin op_s = O_RD; xl_s = fa[20:3] + {16'd0, kR}; end
         else if (fs == F_FL & pret_w & enc) begin op_s = O_FL; xl_s = fa[20:3] + {16'd0, kR}; end
         else if ((hn > {6'd0, kH}) & ~h_v & vol_ok & (vfn < 7'd40)) begin op_s = O_HI; xl_s = hl + {16'd0, kH}; end
@@ -209,16 +211,16 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     end
     // ligne prise par la sortie : de la reserve, sinon directement de qb
     integer i;
-    wire [2:0] w_pos = w2a[2:0];
+    wire [2:0] w_pos = w3a[2:0];
     reg  [255:0] wd_n; reg [15:0] wm_n;
-    always @* begin wd_n = wa_d; wm_n = wa_m; wd_n[32*w_pos +: 32] = c_wdata[32*w2p +: 32]; wm_n[2*w_pos +: 2] = ~c_wmask[2*w2p +: 2]; end
-    wire       w_fin   = w2 & (w2l | (w_pos == 3'd7));
+    always @* begin wd_n = wa_d; wm_n = wa_m; wd_n[32*w_pos +: 32] = w3_d; wm_n[2*w_pos +: 2] = ~w3_m; end
+    wire       w_fin   = w3 & (w3l | (w_pos == 3'd7));
     wire       wq_push = w_fin & (|wm_n);
     wire       wq_pop  = x_go & (op == O_WR) & ~q2, vq_pop = x_go & (op == O_WR) & q2;
-    wire [2:0] v_pos   = w2b[2:0];
+    wire [2:0] v_pos   = w3b[2:0];
     reg  [255:0] vd_n; reg [15:0] vm_n;
-    always @* begin vd_n = va_d; vm_n = va_m; vd_n[32*v_pos +: 32] = d2_d; vm_n[2*v_pos +: 2] = ~c_wmask[2*w2p +: 2]; end
-    wire       v_fin   = w2 & w2d & (w2l | (v_pos == 3'd7));
+    always @* begin vd_n = va_d; vm_n = va_m; vd_n[32*v_pos +: 32] = w3_d2; vm_n[2*v_pos +: 2] = ~w3_m; end
+    wire       v_fin   = w3 & w3d & (w3l | (v_pos == 3'd7));
     wire       vq_push = v_fin & (|vm_n);
     wire       w_go = (fs == F_WR) & place_w;
     reg  [TW+18:0] tn;
@@ -235,10 +237,10 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
         if (t_we & (~ini[LS] |  t_w)) t1[ini[LS] ? xs : ini[LS-1:0]] <= ini[LS] ? tn : {(TW+19){1'b0}};
         if (x_go & (op == O_RD | op == O_WR | op == O_FL)) lru[xs] <= ~xw;
     end
-    assign repos = (fs == F_ID) & ~w1 & ~w2 & (wqn == 0) & (vqn == 0) & (on == 0) & (vfn == 0) & ~y_w & ~y_r & ~m_v & ~ar_we & (hn == 0);
+    assign repos = (fs == F_ID) & ~w1 & ~w2 & ~w3 & (wqn == 0) & (vqn == 0) & (on == 0) & (vfn == 0) & ~y_w & ~y_r & ~m_v & ~ar_we & (hn == 0);
     always @(posedge clk or negedge rst_n) if (!rst_n) begin
         ini <= 0; init_done <= 0; fr_d <= 1'b0; fr_l <= 0; tv <= 1'b0; xv <= 1'b0; top <= O_NO; op_q <= O_NO; txl <= 18'd0; xl <= 18'd0; tq2 <= 1'b0; q2 <= 1'b0; c_ack <= 0; c_wreq <= 0; c_rvalid <= 0; fs <= F_ID; fp <= 0; fa <= 0; fn <= 0; rdo <= 0; fc <= 0; fm <= 0; ffirst <= 0;
-        w1 <= 0; w1l <= 0; w1a <= 0; w1p <= 0; w2 <= 0; w2l <= 0; w2a <= 0; w2p <= 0; wa_m <= 0; fd <= 0; fb <= 0; w1d <= 0; w2d <= 0; w1b <= 0; w2b <= 0; va_m <= 0; vqw <= 0; vqr <= 0; vqn <= 0; wqw <= 0; wqr <= 0; wqn <= 0; ov <= 0; ordy <= 0; ow <= 0; or_ <= 0; on <= 0; vfw <= 0; vfr <= 0; vfn <= 0;
+        w1 <= 0; w1l <= 0; w1a <= 0; w1p <= 0; w2 <= 0; w2l <= 0; w2a <= 0; w2p <= 0; w3 <= 0; w3l <= 0; w3a <= 0; w3d <= 0; w3b <= 0; wa_m <= 0; fd <= 0; fb <= 0; w1d <= 0; w2d <= 0; w1b <= 0; w2b <= 0; va_m <= 0; vqw <= 0; vqr <= 0; vqn <= 0; wqw <= 0; wqr <= 0; wqn <= 0; ov <= 0; ordy <= 0; ow <= 0; or_ <= 0; on <= 0; vfw <= 0; vfr <= 0; vfn <= 0;
         ss <= 0; sl <= 0; sn <= 0; smw <= 0; smr <= 0; smn <= 0; so <= 0; sow <= 0; son <= 0; sfw <= 0; sfr <= 0; sfn <= 0; sfres <= 0; hn <= 0; hl <= 0; ha0 <= 0; ha1 <= 0; hs0 <= 0; hs1 <= 0; hw <= 0; hr0 <= 0; hr1 <= 0; he <= 0; hp <= 0; hav0 <= 0; hav1 <= 0; hk <= 0; hmax <= 13'sd8;
         y_w <= 0; y_r <= 0; y_k <= 0; m_v <= 0; m_we <= 0; q1v <= 0; lv <= 0; nv <= 0; li <= 0; ll <= 0; lc <= 0; c_rdata <= 0; c_rdata0 <= 0;
     end else begin
@@ -255,10 +257,11 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
         if (w_go) begin c_wreq[fp] <= 1'b1; fa <= fa + 21'd1; fn <= fn - 9'd1; if (fn == 9'd1) fs <= F_ID; w1 <= 1'b1; w1a <= fa; w1p <= fp; w1l <= (fn == 9'd1); w1d <= fd; w1b <= fb; fb <= fb + 21'd1; end
         // ---- lignes ecrites : assemblage, puis petite file ----
         w2 <= w1; w2l <= w1l; w2a <= w1a; w2p <= w1p; w2d <= w1d; w2b <= w1b;
-        if (w2 & w2d) va_m <= v_fin ? 16'd0 : vm_n;
-        vqw <= vqw + vq_push; vqr <= vqr + vq_pop; vqn <= vqn + vq_push - vq_pop;
-        if (w2) wa_m <= w_fin ? 16'd0 : wm_n;
-        wqw <= wqw + wq_push; wqr <= wqr + wq_pop; wqn <= wqn + wq_push - wq_pop;
+        w3 <= w2; w3l <= w2l; w3a <= w2a; w3d <= w2d; w3b <= w2b;
+        if (w3 & w3d) va_m <= v_fin ? 16'd0 : vm_n;
+        vqw <= vqw + {2'd0, vq_push}; vqr <= vqr + {2'd0, vq_pop}; vqn <= vqn + vq_push - vq_pop;
+        if (w3) wa_m <= w_fin ? 16'd0 : wm_n;
+        wqw <= wqw + {2'd0, wq_push}; wqr <= wqr + {2'd0, wq_pop}; wqn <= wqn + wq_push - wq_pop;
         // ---- lecture : une ligne par cycle ----
         if (x_go & op == O_RD) begin
             fa <= {fa[20:3] + 18'd1, 3'd0}; fn <= fn - {5'd0, rn_}; if (der) fs <= F_ID;
@@ -327,10 +330,11 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
         vfn <= vfn + (x_go & (rempl | op == O_SC)) - r_r;
     end
     always @(posedge clk) begin                                                      // donnees : pas de reset
-        if (w2) wa_d <= wd_n;
-        if (w2 & w2d) va_d <= vd_n;
-        if (vq_push) begin vq_l[vqw] <= w2b[20:3]; vq_d[vqw] <= vd_n; vq_m[vqw] <= vm_n; end
-        if (wq_push) begin wq_l[wqw] <= w2a[20:3]; wq_d[wqw] <= wd_n; wq_m[wqw] <= wm_n; end
+        w3_d <= c_wdata[32*w2p +: 32]; w3_m <= c_wmask[2*w2p +: 2]; w3_d2 <= d2_d;
+        if (w3) wa_d <= wd_n;
+        if (w3 & w3d) va_d <= vd_n;
+        if (vq_push) begin vq_l[vqw] <= w3b[20:3]; vq_d[vqw] <= vd_n; vq_m[vqw] <= vm_n; end
+        if (wq_push) begin wq_l[wqw] <= w3a[20:3]; wq_d[wqw] <= wd_n; wq_m[wqw] <= wm_n; end
     end
 `ifdef IM1_SIM
     integer s_rl = 0, s_rh = 0, s_rp = 0, s_rm = 0, s_hi = 0, s_hr = 0, s_hk = 0, s_wl = 0, s_wh = 0, s_ev = 0, s_byp = 0, s_blq = 0, s_yb = 0, s_sc = 0, s_scw = 0;      // comptes
