@@ -42,7 +42,7 @@ Autres essais :
 | Attente maximale du CPU par la fenêtre (limite 767 cycles du bus) | 239 (`tb_g2d54`) |
 | `chevauche.py` | 34 images identiques sur 34 |
 | `sim/attaque/`, 24 graines avec toutes les options | 0 faute |
-| 4 bancs 720p avec `+cpup=1 +gpa=3` | en cours |
+| 4 bancs 720p avec `+cpup=1 +gpa=3`, moteur en marche | 4 sur 4 OK, 0 ligne en retard ; CPU : 284 cycles du bus au pire ; balayage : 386 cycles au pire |
 
 Depuis, `gfx_ref.v` a reçu un port mémoire derrière la macro `IM1_DDR` (`tb_ggeo` rejoué, OK) : sans la macro, rien ne change.
 
