@@ -61,7 +61,23 @@ Limites : le moteur graphique était **au repos** (`moteur occupe 0`) ; le CPU e
 
 `bash mega/gfx/syn/synthese.sh 1` : GPU complet, cache compris, avec un bouchon à la place de l'arbitre et de l'IP. Ne produit rien à charger sur la carte.
 
-**Version à registres : pas encore synthétisée.** Mesures de la version d'avant (`9586a74`, 30/12/2026), 74,25 MHz non tenus :
+**74,25 MHz tenus sur les trois horloges au placement 3** (2e tour, Verilog de `a39a0bc`, 30/12/2026, Gowin V1.9.11.03 Education) :
+
+| `place_option` | `clk_core` | Marge | `clk_pix` | Points en retard |
+|---|---|---|---|---|
+| 1 | 74,27 MHz | + 0,004 ns | 100,1 MHz | 0 |
+| 2 | 71,78 MHz | – 0,464 ns | 85,9 MHz | 3 |
+| **3** | **75,01 MHz** | **+ 0,137 ns** | 84,6 MHz | **0** |
+
+La marge est mince et dépend du placement. Cette synthèse contient le GPU et le cache, **pas** le CPU, les entrées/sorties, le pont, l'arbitre ni l'IP DDR3 : tout est à recontrôler quand le cœur unique sera assemblé. Taille : 17 % de la logique, 72 BSRAM sur 340, 18,5 DSP sur 298.
+
+Chemins les plus lents restants :
+- cache : `or_`, `ordy` → `b_veut` → étage X (placements 1 et 2) ;
+- code d'origine : `u_tri/fm` → `ec0` et `u_tri/a_neg` → `ucur3`, `u_moteur/rem` → `sh` (placement 3).
+
+La correction en réserve (`68668cd`, tête de la file d'ordre enregistrée) n'est **pas retenue** : 71,9 / 77,0 / 69,0 MHz aux placements 1 / 2 / 3, avec `clk_pix` en retard au placement 2 (66,4 MHz, `dbg_rgb` → codeur TMDS). Les échecs restants y viennent surtout du code d'origine, et elle coûte 1 à 3 % de cycles.
+
+Version de départ (`9586a74`), pour mémoire :
 
 | `place_option` | `clk_core` | Marge | Points en retard |
 |---|---|---|---|
@@ -81,7 +97,7 @@ Limites : le moteur graphique était **au repos** (`moteur occupe 0`) ; le CPU e
 
 Chemins restants : étage X (`op`, `e1` → autorisations), étage T (`txl` → étiquettes → `h0`, `h1`, `sal1`), écriture de la file `vq`.
 
-2e tour, **pas encore synthétisé** : X attend dès que Y ou le port B est pris, sans attendre « ligne complète » ni la voie à évincer (0 à 0,9 % de cycles) ; copies du numéro d'ensemble par voie (`ts0`, `ts1`, `tsl`, avec `syn_preserve`) ; `wq` et `vq` écrites à chaque mot. En réserve : tête de la file d'ordre enregistrée (1 à 3 % de cycles).
+2e tour (résultat en tête de cette partie) : X attend dès que Y ou le port B est pris, sans attendre « ligne complète » ni la voie à évincer (0 à 0,9 % de cycles) ; copies du numéro d'ensemble par voie (`ts0`, `ts1`, `tsl`, avec `syn_preserve`) ; `wq` et `vq` écrites à chaque mot.
 
 ### Registres ajoutés
 

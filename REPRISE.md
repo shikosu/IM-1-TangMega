@@ -57,8 +57,8 @@ Conséquence : demander et écrire par groupes de paquets voisins. Le prototype 
 |---|---|---|---|---|---|---|
 | × 0,53 | × 0,49 | × 0,46 à 0,49 | × 0,51 | × 0,30 à 0,48 | × 0,09 | × 0,57 à 0,70 |
 
-  Le cache seul ne suffit pas : sans modifier `tri_gfx.v` et `moteur_gfx.v`, les petits triangles avec Z sont 26 à 36 % plus lents. Synthèse du cache seul : 77,98 MHz pour 74,25 demandés ; **GPU complet avec le cache : 70,7 MHz au mieux, pas encore assez**.
-- **GPU de portage** (`mega/gfx/`) : 34 bancs officiels sur 35 OK, dont l'image 720p pendant que le moteur dessine et que le CPU utilise la fenêtre. Échec : `tb_g2dfifo`.
+  Le cache seul ne suffit pas : sans modifier `tri_gfx.v` et `moteur_gfx.v`, les petits triangles avec Z sont 26 à 36 % plus lents. Synthèse du cache seul : 77,98 MHz pour 74,25 demandés ; GPU complet avec le cache : 70,7 MHz au départ, **75,01 MHz avec les registres ajoutés** (`mega/gfx/LISEZMOI.md`).
+- **GPU de portage** (`mega/gfx/`) : 35 bancs sur 35 OK (`tb_g2dfifo` adapté) avec le 1er tour de registres, dont l'image 720p pendant que le moteur dessine et que le CPU utilise la fenêtre. 2e tour : bancs en cours.
 
 ## 4. Points à ne pas oublier
 
@@ -84,7 +84,7 @@ Elle peut écrire le Verilog et le simuler (Icarus Verilog 12 ou plus, Python av
 ## 6. Suite
 
 1. **Finir le GPU de portage** (`mega/gfx/`, état détaillé dans son `LISEZMOI.md`). Les moteurs sont modifiés et le cache est branché en simulation. Reste, dans cet ordre :
-   - **fréquence** : 1er tour de registres synthétisé sur le Mac le 30/12/2026 (Verilog de `da7abdb`), `clk_core` déduit de la marge : 68,7 / 68,4 / **72,55 MHz** aux placements 1 / 2 / 3, dont 5 points en retard au placement 3 (– 0,315 ns au pire). 2e tour écrit (étage X, étiquettes, files `wq` et `vq`), **à synthétiser** ;
+   - **fréquence : tenue** (30/12/2026, Verilog de `a39a0bc`). GPU complet avec le cache : `clk_core` à **75,01 MHz** pour 74,25 demandés au placement 3, 0 point en retard. Marge mince (+ 0,137 ns), à recontrôler avec le CPU, l'arbitre et l'IP ;
    - **cache sur l'arbitre et l'IP** : pont et arbitre écrits (`mega/mem/`) et simulés devant un modèle de l'IP (`bancs.sh -a`). Reste à les synthétiser avec la vraie IP ;
    - trou de couverture : le mutant E2 de `sim/attaque/` (file d'écriture pleine acceptée) n'est plus détecté.
 2. Rejouer `outils/test_rapide_emu.py` (10 minutes) dans une copie faite par `mega/outils/arbre.sh`.
