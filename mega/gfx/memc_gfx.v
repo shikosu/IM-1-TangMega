@@ -183,7 +183,9 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     reg  [2:0]   rf, rl; reg der; reg [15:0] besoin, fl_m; reg f_part0;
     always @(posedge clk) if (~gel | rate) begin rf <= rf_n; rl <= rl_n; der <= der_n; besoin <= bes_n; fl_m <= flm_n; f_part0 <= ~(&flm_n); end
     wire [3:0]   rn_ = {1'b0, rl} - {1'b0, rf} + 4'd1;
-    wire         r_ok   = hit & (eF | ((besoin & ~eD) == 16'd0));                   // tout est deja la
+    // tout est deja la : calcule pour les deux voies a la fois, la voie (h0, h1) ne choisit qu'a la fin (chemin X ; meme fonction qu'avec eF et eD)
+    wire         ok0 = e0[TW+17] | ((besoin & ~e0[TW +: 16]) == 16'd0), ok1 = e1[TW+17] | ((besoin & ~e1[TW +: 16]) == 16'd0);
+    wire         r_ok = h1 ? ok1 : (h0 & ok0);
     // ce que l'operation fait
     wire         is_w = (op == O_WR) | (op == O_FL & (hit | f_part0));              // ecriture dans le cache
     wire         byp  = (op == O_FL) & ~hit & ~f_part0;                             // ligne constante entiere : directement en memoire
