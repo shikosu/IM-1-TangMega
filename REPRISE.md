@@ -42,12 +42,20 @@ Carte : Dock 31005, puce GW5AST-LV138PG484AC1/I0 version **C**. Ne pas retirer l
 | Lecture au hasard par 32 octets / par 256 | 441 / 1751 Mo/s |
 | Écriture au hasard par 32 octets | 309 Mo/s |
 
-Conséquence : grandes lignes de cache (128 ou 256 octets) et regroupement des écritures.
+Conséquence : demander et écrire par groupes de paquets voisins. Le prototype de cache le fait par préchargement, avec des lignes de 32 octets.
 
 **En simulation ou en synthèse seulement**
 - Les trois cœurs reliés dans un seul sommet : moniteur, clavier USB, UART et GPU justes. Le plan B aussi.
 - Les trois cœurs ensemble : 19 % de la logique, 86 BSRAM sur 340.
 - CPU et GPU derrière un adaptateur DDR3 : données et images justes, mais plus lents sans cache.
+- **Prototype du cache GPU** (`prototypes/6_trafic/`, rapport `rapports/6_trafic.md`) : images identiques au modèle dans les bancs passés. Temps par rapport à la SDRAM actuelle, écran 720p actif (× 0,5 = deux fois plus rapide) :
+
+| Bureau | Terminal | Modeleur | 3D avec Z | Démos 3D | CLEAR | BLIT |
+|---|---|---|---|---|---|---|
+| × 0,53 | × 0,49 | × 0,46 à 0,49 | × 0,51 | × 0,30 à 0,48 | × 0,09 | × 0,57 à 0,70 |
+
+  Le cache seul ne suffit pas : sans modifier `tri_gfx.v` et `moteur_gfx.v`, les petits triangles avec Z sont 26 à 36 % plus lents. Synthèse du cache seul : 77,98 MHz pour 74,25 demandés, 32 BSRAM.
+  `tb_ggeo`, `tb_gtri_z` et `tb_g2d` ont été rejoués avec succès depuis un clone neuf du dépôt.
 
 ## 4. Points à ne pas oublier
 
@@ -56,8 +64,9 @@ Conséquence : grandes lignes de cache (128 ou 256 octets) et regroupement des �
 3. **Son** : `ws` doit valoir `s_nx >= 16` pour le PT8211. À corriger à la source, par un paramètre.
 4. **Arbitre mémoire** : jamais de priorité absolue au CPU, sinon l'image 720p est fausse. 3 paquets GPU au plus après chaque paquet CPU.
 5. **`ln_fin`** : le groupe demandé doit arriver en premier, et `ln_fin` un cycle après lui.
-6. **`test_rapide_emu` échoue** (4 échecs) avec le GPU v2 + `LINE_V`, alors qu'il passe sur l'IM-1 d'origine. Voir § 6.
-7. Suite de référence de `coeurs/` : **arrêtée avant la fin** (`rapports/suite_reference_partielle.txt`), à terminer.
+6. **`test_rapide_emu` échoue** (4 échecs) avec le GPU v2 + `LINE_V`. Correctif prêt et essayé sur une copie (0 échec), **pas encore appliqué** : `prototypes/emulateur/`.
+7. Suite de référence de `coeurs/` : **arrêtée avant la fin**, 130 tests sur 266, 1 échec (celui du point 6). Voir `rapports/suite_reference_partielle.txt`.
+8. **Bancs du GPU** : sans les fichiers `build/verif/*.hex`, certains impriment « OK » sans rien tester. Lancer d'abord les `coeurs/gfx/verif/gen_*.py`.
 
 ## 5. Ce qu'une session cloud ne peut pas faire
 
@@ -69,8 +78,21 @@ Elle peut écrire le Verilog et le simuler (Icarus Verilog 12 ou plus, Python av
 
 ## 6. Suite
 
-1. **Prototype du cache** devant la DDR3. Un agent l'écrit et le teste sans toucher à `coeurs/`, un second essaie de le mettre en défaut. Critères : images identiques au pixel près ; plus rapide que la SDRAM actuelle opération par opération ; aucune ligne 720p en retard ; 74,25 MHz tenus (à vérifier sur le Mac). Dire franchement ce qui reste plus lent.
-2. Corriger l'émulateur rapide : `prototypes/emulateur/`.
+1. **Finir le prototype du cache.** Il existe et il est mesuré, mais il reste, dans cet ordre :
+   - rejouer l'écran 720p (`tb_gimg720`) pendant que le CPU charge la mémoire, avec la règle « 3 paquets GPU » : **non vérifié**. Avec un CPU prioritaire sans limite, l'écran est noir ;
+   - `tb_g2dfifo` **échoue** : F3 suppose un CLEAR lent (hypothèse du banc) ; F4 est un vrai écart, 58 paquets de 32 octets sont encore écrits après un reset en plein CLEAR ;
+   - passer les bancs jamais joués et ceux joués sur une version antérieure (liste au § 4 du rapport) ;
+   - le faire attaquer par un second agent indépendant ;
+   - le brancher sur `mem_arb` et l'IP, puis vérifier 74,25 MHz sur le GPU **complet** (Mac).
+2. Appliquer le correctif de l'émulateur rapide dans la version de portage, pas dans `coeurs/`.
 3. Finir la suite de référence : `python3 outils/run_tests_par.py -j N` dans une copie de `coeurs/`.
 4. Cœur unique et ses bancs, puis premier bitstream : LED, HDMI, moniteur.
 5. DDR3 pour le CPU et le GPU, puis microSD, son, USB, et enfin Irchystem.
+
+## 7. Questions à poser à l'utilisateur
+
+1. Modifier `tri_gfx.v` et `moteur_gfx.v` (environ 90 lignes) dans la version de portage ? Recommandé : oui, le gain en dépend. Registres et logiciels ne changent pas.
+2. Après un reset en plein CLEAR ou FILL, laisser finir les écritures déjà en file (environ 2 Ko, dans le rectangle demandé) ? Sinon, ajouter une annulation au cache et revérifier la fréquence.
+3. Adapter F3 de `tb_g2dfifo`, qui suppose un CLEAR lent ? Sinon, il faudrait brider le CLEAR.
+
+Resté sur le Mac, hors dépôt : `build/scenes_os.tgz` (17,6 Mo), les 10 scènes de l'OS qui servent d'entrée aux mesures du cache. Les bancs et les opérations élémentaires marchent sans.

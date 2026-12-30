@@ -199,6 +199,7 @@ Bancs jamais joués avec le prototype : tb_gtex (arrêté en cours), tb_ggeo_ale
 3. Cache **pas encore branché** sur `gpu_port`/`mem_arb` de l'agent mémoire, ni synthétisé avec le GPU entier.
 4. **Reset du bus pendant un CLEAR ou un FILL : non conforme à R9** (§ 4). 58 paquets de 32 octets écrits après le reset, avec une mémoire ralentie exprès. Borne probable ≈ 64 paquets : reste de la rafale (32), file d'écriture (16), FIFO (16) (DÉDUIT).
 5. « LIGNE EN RETARD » apparaît une fois dans tb_gtri_z, tb_gtri et tb_gtransp_ale : c'est identique avec la SDRAM d'origine, donc ce n'est pas dû au cache. Elle apparaît aussi une fois dans tb_gv2_ale, tb_gtransp_tri et tb_gtransp_blit, que je n'ai **pas** comparés à l'origine (NON VÉRIFIÉ).
+   *Relecture du coordinateur, même détecteur branché sur la SDRAM d'origine :* le message apparaît aussi avec la SDRAM dans tb_gtri_z, tb_gv2_ale, tb_gtransp_ale, tb_gtransp_tri et tb_gtransp_blit (VÉRIFIÉ). Le détecteur ne note que la première ligne en retard : leur nombre n'est pas comparé. tb_gtri n'a pas été refait.
 
 ## 7. Fichiers à garder et comment les relancer
 
