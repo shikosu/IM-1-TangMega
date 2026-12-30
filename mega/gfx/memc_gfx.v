@@ -95,8 +95,12 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     reg         fd, w1d, w2d, w3d; reg [20:0] fb, w1b, w2b, w3b; reg [255:0] va_d; reg [15:0] va_m;      // 2e plan
     reg [255:0] wa_d; reg [15:0] wa_m;                                                 // ligne en cours d'assemblage
     wire [3:0]  rq = c_req & ~c_ack;
-    wire [1:0]  gp = rq[1] ? 2'd1 : rq[2] ? 2'd2 : 2'd3;
-    wire        gany = |rq[3:1];
+    // Ecritures de la fenetre du CPU groupees : apres chacune, la place reste a la fenetre res1 cycles (la suivante met 4 cycles a arriver). Sans cela, chacune des 16
+    // ecritures en attente laissait passer une rafale entiere du moteur, et la lecture derriere elles depassait 768 cycles du bus (tb_g2d54). 4 de suite au plus : sinon un CPU
+    // qui martele la fenetre affamerait le moteur.
+    reg  [2:0]  res1; reg [2:0] ns1; wire res = (res1 != 3'd0);
+    wire [1:0]  gp = rq[1] ? 2'd1 : (rq[2] & ~res) ? 2'd2 : 2'd3;
+    wire        gany = rq[1] | (|rq[3:2] & ~res);
     wire [20:0] ga = c_addr[gp*21 +: 21]; wire [8:0] gn = c_len[gp*9 +: 9]; wire gw = c_we[gp];
     wire        gd2 = gw & (gp == 2'd2) & d2_v;
     wire        gf = gw & (gp == 2'd2) & f_v & (FILL != 0);
@@ -245,7 +249,7 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     end
     assign repos = (fs == F_ID) & ~p_v & ~w1 & ~w2 & ~w3 & (wqn == 0) & (vqn == 0) & (on == 0) & (vfn == 0) & ~y_w & ~y_r & ~m_v & ~ar_we & (hn == 0);
     always @(posedge clk or negedge rst_n) if (!rst_n) begin
-        ini <= 0; init_done <= 0; fr_d <= 1'b0; fr_l <= 0; tv <= 1'b0; top <= O_NO; op <= O_NO; txl <= 18'd0; xl <= 18'd0; tq2 <= 1'b0; q2 <= 1'b0; c_ack <= 0; c_wreq <= 0; c_rvalid <= 0; fs <= F_ID; p_v <= 1'b0; fp <= 0; fa <= 0; fn <= 0; rdo <= 0; fc <= 0; fm <= 0; ffirst <= 0;
+        ini <= 0; init_done <= 0; fr_d <= 1'b0; fr_l <= 0; tv <= 1'b0; top <= O_NO; op <= O_NO; txl <= 18'd0; xl <= 18'd0; tq2 <= 1'b0; q2 <= 1'b0; c_ack <= 0; c_wreq <= 0; c_rvalid <= 0; fs <= F_ID; p_v <= 1'b0; res1 <= 3'd0; ns1 <= 3'd0; fp <= 0; fa <= 0; fn <= 0; rdo <= 0; fc <= 0; fm <= 0; ffirst <= 0;
         w1 <= 0; w1l <= 0; w1a <= 0; w1p <= 0; w2 <= 0; w2l <= 0; w2a <= 0; w2p <= 0; w3 <= 0; w3l <= 0; w3a <= 0; w3d <= 0; w3b <= 0; wa_m <= 0; fd <= 0; fb <= 0; w1d <= 0; w2d <= 0; w1b <= 0; w2b <= 0; va_m <= 0; vqw <= 0; vqr <= 0; vqn <= 0; wqw <= 0; wqr <= 0; wqn <= 0; ov <= 0; ordy <= 0; ow <= 0; or_ <= 0; on <= 0; vfw <= 0; vfr <= 0; vfn <= 0;
         ss <= 0; sl <= 0; sn <= 0; smw <= 0; smr <= 0; smn <= 0; so <= 0; sow <= 0; son <= 0; sfw <= 0; sfr <= 0; sfn <= 0; sfres <= 0; hn <= 0; hl <= 0; ha0 <= 0; ha1 <= 0; hs0 <= 0; hs1 <= 0; hw <= 0; hr0 <= 0; hr1 <= 0; he <= 0; hp <= 0; hav0 <= 0; hav1 <= 0; hk <= 0; hmax <= 13'sd8;
         y_w <= 0; y_r <= 0; y_k <= 0; m_v <= 0; m_we <= 0; q1v <= 0; lv <= 0; nv <= 0; li <= 0; ll <= 0; lc <= 0; c_rdata <= 0; c_rdata0 <= 0;
@@ -255,6 +259,8 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
         // ---- facade : choix du client, mots des ecritures ----
         w1 <= 0;
         if (prend) begin c_ack[gp] <= 1'b1; p_v <= 1'b1; end else if (pick) p_v <= 1'b0;
+        if (prend & (gp != 2'd1)) ns1 <= 3'd0; else if (pick & p_w & (p_c == 2'd1) & (ns1 != 3'd3)) ns1 <= ns1 + 3'd1;
+        if (pick & p_w & (p_c == 2'd1) & (ns1 != 3'd3)) res1 <= 3'd5; else if (res) res1 <= res1 - 3'd1;
         if (pick) begin
             fp <= p_c; fa <= p_a; fn <= p_n; ffirst <= 1'b1;
             if (p_f) begin fs <= F_FL; fc <= p_fc; fm <= p_fm; end
