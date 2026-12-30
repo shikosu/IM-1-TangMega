@@ -42,7 +42,7 @@ Autres essais :
 | `sim/attaque/`, 60 graines avec `+ordre_d2=1 +h_tot=1 +coll=1` | 0 faute ; 21 mutants tués sur 22 (E2 survit) |
 | Attente maximale du CPU par la fenêtre, bancs officiels (limite 767 cycles du bus) | 241 (`tb_gtex720`) |
 | 4 bancs 720p avec `+cpup=1 +gpa=3`, moteur en marche | 4 sur 4 OK, images exactes, 0 ligne en retard ; CPU : 274 cycles du bus au pire ; balayage : 385 cycles au pire |
-| `bancs.sh -a` avec `+cpup=1` | en cours |
+| `bancs.sh -a` avec `+cpup=1` | 10 bancs sur 10 OK ; 1 912 893 lectures du CPU de banc vérifiées, 0 fausse |
 
 ### Écran 720p pendant que le CPU charge la mémoire (version d'avant, `9586a74`)
 
@@ -70,6 +70,18 @@ Limites : le moteur graphique était **au repos** (`moteur occupe 0`) ; le CPU e
 | 3 | 61,2 MHz | – 2,88 ns | 455 |
 
 `clk_pix` et `bus_clk` passent partout. Aucune erreur de maintien (hold). Taille : 17 % de la logique, 72 BSRAM sur 340, 18,5 DSP sur 298.
+
+### Synthèse du 1er tour (Verilog de `da7abdb`, 30/12/2026)
+
+| `place_option` | `clk_core` (déduit de la marge) | Marge | Points en retard | `clk_pix` |
+|---|---|---|---|---|
+| 1 | 68,7 MHz | – 1,079 ns | 224 | 82,8 MHz |
+| 2 | 68,4 MHz | – 1,151 ns | 21 | **70,0 MHz**, en retard (`dbg_rgb` → codeur TMDS, code d'origine) |
+| 3 | **72,55 MHz** | – 0,315 ns | 5 | 82,9 MHz |
+
+Chemins restants : étage X (`op`, `e1` → autorisations), étage T (`txl` → étiquettes → `h0`, `h1`, `sal1`), écriture de la file `vq`.
+
+2e tour, **pas encore synthétisé** : X attend dès que Y ou le port B est pris, sans attendre « ligne complète » ni la voie à évincer (0 à 0,9 % de cycles) ; copies du numéro d'ensemble par voie (`ts0`, `ts1`, `tsl`, avec `syn_preserve`) ; `wq` et `vq` écrites à chaque mot. En réserve : tête de la file d'ordre enregistrée (1 à 3 % de cycles).
 
 ### Registres ajoutés
 

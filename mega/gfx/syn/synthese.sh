@@ -26,5 +26,6 @@ run all"; } > e.tcl
 DYLD_FRAMEWORK_PATH=$G/lib DYLD_LIBRARY_PATH=$G/lib "$G/bin/gw_sh" e.tcl > journal.txt 2>&1
 rm -f impl/pnr/e.fs impl/pnr/e.bin impl/pnr/e.binx impl/pnr/e.pr
 [ -f impl/pnr/e.tr ] || { echo "placement $N : ECHEC, voir $W/journal.txt"; grep -m5 ERROR journal.txt; exit 1; }
-echo "placement $N"; grep -E "Violated Endpoints" impl/pnr/e.tr; grep -A8 "Max Frequency Summary" impl/pnr/e.tr | tail -5
+echo "placement $N"; grep -E "Violated Endpoints" impl/pnr/e.tr; grep -A8 "Max Frequency Summary" impl/pnr/e.tr | grep "MHz"
+grep -A32 "^3.1.1 Setup Paths Table" impl/pnr/e.tr | grep -E "^ +[0-9]+ +-?[0-9.]+ " | head -${CHEMINS:-12}
 grep -E "^ *(Logic|--LUT|Register|BSRAM|DSP|--SSRAM)" impl/pnr/e.rpt.txt | head -8

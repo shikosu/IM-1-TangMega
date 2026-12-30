@@ -84,7 +84,7 @@ Elle peut écrire le Verilog et le simuler (Icarus Verilog 12 ou plus, Python av
 ## 6. Suite
 
 1. **Finir le GPU de portage** (`mega/gfx/`, état détaillé dans son `LISEZMOI.md`). Les moteurs sont modifiés et le cache est branché en simulation. Reste, dans cet ordre :
-   - **fréquence** : registres ajoutés sur les chemins A à D et X (branche `claude/vibrant-edison-1spdk5`). **Synthèse à lancer sur le Mac** : `for p in 1 2 3; do bash mega/gfx/syn/synthese.sh $p; done`. Dernière mesure, avant ces registres : 70,7 MHz pour 74,25 demandés ;
+   - **fréquence** : 1er tour de registres synthétisé sur le Mac le 30/12/2026 (Verilog de `da7abdb`), `clk_core` déduit de la marge : 68,7 / 68,4 / **72,55 MHz** aux placements 1 / 2 / 3, dont 5 points en retard au placement 3 (– 0,315 ns au pire). 2e tour écrit (étage X, étiquettes, files `wq` et `vq`), **à synthétiser** ;
    - **cache sur l'arbitre et l'IP** : pont et arbitre écrits (`mega/mem/`) et simulés devant un modèle de l'IP (`bancs.sh -a`). Reste à les synthétiser avec la vraie IP ;
    - trou de couverture : le mutant E2 de `sim/attaque/` (file d'écriture pleine acceptée) n'est plus détecté.
 2. Rejouer `outils/test_rapide_emu.py` (10 minutes) dans une copie faite par `mega/outils/arbre.sh`.
