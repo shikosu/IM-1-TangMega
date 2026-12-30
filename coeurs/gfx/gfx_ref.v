@@ -26,8 +26,7 @@
 //                                [6] balayage dans le blanking vertical, [8] auto-test fini, [9] erreur d'auto-test,
 //                                [10] mot de commande perdu (0 jusqu'à l'étape 5),
 //                                [11] AJOUT (étape 4) : une ligne d'image est arrivée en retard (collant, remis à 0 par une
-//                                écriture de GFX_DISP) ; les autres bits : étapes 5 à 8 (lus 0),
-//                                [12] = 1 constant : la carte connaît LINE_V (0x1F, Irchystem rapport 04 §2) ; [15:13] lisent 0
+//                                écriture de GFX_DISP) ; les autres bits : étapes 5 à 8 (lus 0)
 //        0xF0A4  GFX_VFRAME L    + 1 au début de chaque blanking vertical de la carte graphique
 //        0xF0A8  GWIN_BANK  L/É  [9:0]
 //        0xF0A9  GFX_DISP   L/É  [3:0] : [1:0] couche (0 hérité, 1 image F16, 2 mire), [2] ×2, [3] texte par-dessus
@@ -42,6 +41,7 @@
 //        0xF0B0  GFX_REJ    L    triangles TRI_2D rejetés (D = 0, ou D < 0 avec élimination des faces arrière) + triangles 3D rejetés par le cache (§11.2), remis à 0 à la lecture (étapes 6 et 7)
 //        0xF0B2  GFX_CERR   L    commandes inconnues sautées, remis à 0 à la lecture (lu 0 jusqu'à l'étape 5)
 //        0xF0B3  GFX_LOST   L    mots de commande perdus, remis à 0 à la lecture (lu 0 jusqu'à l'étape 5)
+//        0xF0B4  GFX_CAPS   L    version du moteur : 2 (rapport 18) ; l'ancienne carte rend 0
 //      0xF0A3 GFX_CMD : écriture acceptée et ignorée (étape 5). La carte ne retient JAMAIS l'ACK d'une écriture à
 //      cause de la FIFO de commandes (§5.2, §10.1) ; si une réponse n'est pas prête 768 cycles de bus après la chute de
 //      REQ, l'esclave abandonne et se tait (GFX_ERR + 1).
@@ -676,7 +676,7 @@ module im1gfx_core #(
 
     // GFX_STAT : [0] carte prête, [3] échange de DISP_BASE en attente (étape 4), [4] SDRAM prête, [5] 720p, [6] blanking
     // vertical, [7] image 4 bits affichée = demandée (étape 8), [8] auto-test fini, [9] erreur d'auto-test, [10] mot de
-    // commande perdu, [11] ligne d'image en retard (étape 4, AJOUT au rapport : voir 5.6), [12] = 1 : LINE_V connue (Irchystem, rapport 04)
+    // commande perdu, [11] ligne d'image en retard (étape 4, AJOUT au rapport : voir 5.6)
     wire        st_fini, st_err;          // auto-test (5.7, reset LOCAL)
     wire        st_ok = st_fini & ~st_err;
     wire        swap_wr;                  // moteur : SWAP, écriture atomique de DISP_BASE_H/L
@@ -688,8 +688,7 @@ module im1gfx_core #(
     wire [10:0] mot_free;                 // GFX_FREE
     wire [15:0] mot_pix;                  // GFX_PIX
     wire        fb_shown;                 // image 4 bits : image affichée (photo de FB_SHOW au dernier blanking, 5.6b)
-    // [12] = 1 : la carte connaît LINE_V (0x1F ; Irchystem, rapport 04 §2) : constant ; [15:13] lisent 0
-    wire [15:0] gfx_stat = {3'd0, 1'b1, late_flag, lost_flag, st_err, st_fini, (fb_shown == fb_show), vbl_s[1], V720, st_ok, swap_pend, mot_empty, mot_busy, 1'b1};
+    wire [15:0] gfx_stat = {4'd0, late_flag, lost_flag, st_err, st_fini, (fb_shown == fb_show), vbl_s[1], V720, st_ok, swap_pend, mot_empty, mot_busy, 1'b1};
 
     // ---- lecture (combinatoire, prise dans c_resp_data au front suivant) ----
     reg  [15:0] c_rdata;
@@ -712,6 +711,7 @@ module im1gfx_core #(
                 5'h11: c_rdata = mot_pix;                   // GFX_PIX
                 5'h12: c_rdata = cerr_cnt;                  // GFX_CERR
                 5'h13: c_rdata = lost_cnt;                  // GFX_LOST
+                5'h14: c_rdata = 16'h0002;                  // GFX_CAPS : version du moteur (0 sur l'ancienne carte ; 2 : commandes du rapport 18)
                 default: c_rdata = 16'h0000;                // réservés
             endcase
     end
@@ -954,9 +954,11 @@ module im1gfx_core #(
     // ---- TRI_2D (étape 6, gfx/tri_gfx.v) : l'interpréteur lui passe les 12 mots, puis lui laisse le client n°2 de l'arbitre ----
     wire        tri_busy;                 // 1 pendant un TRI_2D : le triangle pilote le client n°2 (sélection par tri_busy)
     wire        tri_go, tw_we;
+    wire        tri_rdy;                  // le triangle suivant peut être préparé (V-6)
     wire [4:0]  tw_i;
-    wire        tri_tx, lt_start, lt_pd, lt_v;      // TRI_TEX / LOAD_TEX (étape 9b)
+    wire        tri_tx, lt_start, lt_pd, lt_v, lt_l;      // TRI_TEX / LOAD_TEX (étape 9b)
     wire [1:0]  tx_wl, tx_hl;
+    wire [3:0]  tx_sl;
     wire [15:0] tw_d;
     wire [21:0] o_tb, o_zb;
     wire [15:0] o_tw, o_th;
@@ -966,23 +968,23 @@ module im1gfx_core #(
     wire [8:0]  tri_len;
     wire [31:0] tri_wdata;
     wire [1:0]  tri_wmask;
-    im1gfx_moteur #(.BURST_MAX(MOT_BURST)) u_moteur (
+    im1gfx_moteur #(.BURST_MAX(MOT_BURST), .FONT_HEX(FONT_HEX)) u_moteur (
         .clk(clk_core), .rst_n(rst_c_n),
         .cmd_we(w_cmd), .cmd_d(c_d), .cmd_lost(cmd_lost), .cmd_unknown(cmd_unknown),
         .free(mot_free), .busy(mot_busy), .empty(mot_empty), .rd_pix(rd_pix), .pix_cnt(mot_pix),
         .st_state(mot_state), .st_key(mot_key),
         .o_tb(o_tb), .o_zb(o_zb), .o_tw(o_tw), .o_th(o_th),
-        .tw_we(tw_we), .tw_i(tw_i), .tw_d(tw_d), .tri_tx(tri_tx), .tri_go(tri_go), .tri_busy(tri_busy), .geo_rej(geo_rej), .pix_add(tri_pix),
-        .tx_wl(tx_wl), .tx_hl(tx_hl), .lt_start(lt_start), .lt_pd(lt_pd), .lt_v(lt_v),
+        .tw_we(tw_we), .tw_i(tw_i), .tw_d(tw_d), .tri_tx(tri_tx), .tri_go(tri_go), .tri_busy(tri_busy), .tri_rdy(tri_rdy), .geo_rej(geo_rej), .pix_add(tri_pix),
+        .tx_wl(tx_wl), .tx_hl(tx_hl), .tx_sl(tx_sl), .lt_start(lt_start), .lt_pd(lt_pd), .lt_v(lt_v), .lt_l(lt_l),
         .swap_wr(swap_wr), .swap_h(swap_h), .swap_l(swap_l), .swap_pend(swap_pend), .vb_new(vb_new),
         .req(mot_req), .we(mot_we), .addr(mot_addr), .len(mot_len), .ack(sd_ack[2] & ~tri_busy), .wreq(sd_wreq[2] & ~tri_busy),
         .wdata(mot_wdata), .wmask(mot_wmask), .rvalid(sd_rv[2] & ~tri_busy), .rdata(sd_rdata)
     );
     im1gfx_tri #(.BURST_MAX(MOT_BURST)) u_tri (
         .clk(clk_core), .rst_n(rst_c_n),
-        .tw_we(tw_we), .tw_i(tw_i), .tw_d(tw_d), .tx(tri_tx), .go(tri_go), .busy(tri_busy),
-        .st(mot_state[5:0]), .tb(o_tb), .zb(o_zb), .tW(o_tw), .tH(o_th),
-        .tx_wl(tx_wl), .tx_hl(tx_hl), .lt_start(lt_start), .lt_pd(lt_pd), .lt_v(lt_v),
+        .tw_we(tw_we), .tw_i(tw_i), .tw_d(tw_d), .tx(tri_tx), .go(tri_go), .rdy(tri_rdy), .busy(tri_busy),
+        .st(mot_state), .tb(o_tb), .zb(o_zb), .tW(o_tw), .tH(o_th),
+        .tx_wl(tx_wl), .tx_hl(tx_hl), .tx_sl(tx_sl), .lt_start(lt_start), .lt_pd(lt_pd), .lt_v(lt_v), .lt_l(lt_l),
         .rej(tri_rej), .pix_add(tri_pix),
         .req(tri_req), .we(tri_we), .addr(tri_addr), .len(tri_len), .ack(sd_ack[2]), .wreq_in(sd_wreq[2]),
         .wdata(tri_wdata), .wmask(tri_wmask), .rvalid_in(sd_rv[2]), .rdata(sd_rdata)

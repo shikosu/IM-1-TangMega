@@ -92,11 +92,6 @@ GFX_FREE et le moment des SWAP en dépendent.]
     p[1] : une rafale de plus par segment de ligne (lecture de la destination), COST_BLIT_TRANSP_BURST = 25 cycles par rafale de destination EN PLUS
     de COST_BURST et des mots (R46). Les chiffres sont dans les commentaires des constantes. Écart connu, qui ne vient pas de la 9e : le BLIT p[1] = 0
     du modèle reste sous les cycles mesurés (voir COST_BLIT_TRANSP_BURST).
-Étape 10 (GfxCard(etape=10) ; Irchystem rapport 04 §2) : gfx_model.Moteur(ligne_v=True) : la commande LINE_V (0x1F, 2 mots : lignes entre sommets du cache,
-  rejet par ligne dans GFX_REJ). ANNONCE : GFX_STAT[12] = 1 (masque 0x1000 ; les bits 15-12 lisaient 0 jusqu'ici ; le bit 11 est late_flag de la vraie carte (gfx_ref.v, rapport 16) : LINE_V n'y touche pas ; GFX_ID reste 0x6F01 : les programmes existants le comparent
-  exactement). Sur une carte plus ancienne le bit lit 0 et 0x1F est un code inconnu (en-tête seul sauté). Temps : MESURÉ sur le RTL (rapport 16 §29.2,
-  gfx/verif/lv_misepoint/lvcyc.py) : COST_CMD + 2 mots + COST_LV_CMD, plus le trait de LINE (COST_LINE_STEP, COST_LINE_WRITE) + COST_LV_LINE par ligne
-  tracée, COST_LV_REJ par ligne rejetée, et COST_LV_REJ1 si la ligne 1 est rejetée alors qu'une ligne 2 suit.
 Le paramètre `etape` dit jusqu'où le RTL est arrivé : ce qui n'existe pas encore sur la vraie carte lit 0 (§6.2, §12.2). Défaut : 5
 (l'étape 6 est demandée par GfxCard(etape=6) : avant, les codes 3D sont sautés et GFX_REJ lit 0 ; l'étape 7 par GfxCard(etape=7)).
 
@@ -139,6 +134,7 @@ Utilisation :
     cpu.gfx = GfxCard(etape=6)              # + TRI_2D (3D en coordonnées d'écran) et GFX_REJ
     cpu.gfx = GfxCard(etape=7)              # + SET_MATRIX, SET_VIEW, VERTEX, TRI (géométrie : transformation, projection, cache de 256 sommets)
     cpu.gfx = GfxCard(etape=8)              # + modes graphiques hérités, miroir complet (attributs, BANK0/1, fenêtres 504-507), GFX_STAT[7]
+    cpu.gfx = GfxCard(etape=12)             # LA CARTE ACTUELLE (rapport 18) : perspective, SET_TEX, VERTEX_TEX, TRI3_TEX, CALL, texte ; GFX_CAPS = 2
     cpu.gfx = GfxCard(etape=2)              # comme avant l'étape 3 (pas de SDRAM, pas d'images, pas de commandes)
     cpu.gfx.settle()                        # (tests) finit toutes les commandes en attente avant de relire la SDRAM
     img = cpu.gfx.screen(cpu.cycles)        # image active de la carte (liste de lignes de pixels RVB 24 bits)
@@ -150,7 +146,8 @@ from collections import deque
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gfx_model
-from gfx_model import CGA12, FRAME_CYCLES, LONGUEURS, LONGUEURS_LV, LONGUEURS_TEX, Moteur
+from gfx_model import (C_CALL, C_TRI3_TEX, C_VERTEX_TEX, CGA12, FRAME_CYCLES, LONGUEURS, LONGUEURS_TEX, LONGUEURS_V2,
+                       Moteur)
 
 MASK = 0xFFFF
 GFX_ID = 0x6F01                 # « 6F » ≈ GF, version 01 (§6.2)
@@ -194,19 +191,14 @@ COST_BLIT_TRANSP_BURST = 25     # 9e : BLIT p[1] : par rafale de lecture de la d
 # coût de la géométrie (étape 7), en cycles de clk_core, MESURÉ sur le RTL (gfx/geo_gfx.v branchée dans gfx/moteur_gfx.v ; banc de mise
 # au point gfx/verif/geo_misepoint/tb_g7.v, 50 ou 100 commandes identiques d'affilée). Un mot d'une commande 3D coûte 3 cycles à l'interpréteur
 # du moteur (lecture de la FIFO, présentation à la géométrie : 2 + 3 par mot, soit COST_CMD + 3 par mot à 1 cycle près), puis la géométrie calcule :
-# LINE_V (étape 10), MESURÉ sur le RTL (gfx/verif/lv_misepoint/tb_lvcyc.v, rapport 16 §29.2 : de l'en-tête lu à l'en-tête suivant) : LINE_V d'une ligne
-# = LINE du même trait + 4 (251 → 255, 47 → 51, 41 → 45, trait découpé 481 → 485) ; la ligne 2 = son LINE − 7 ; une ligne rejetée seule : 11 cycles ;
-# deux rejets : 14 ; ligne 1 rejetée puis trait : + 3 ; ligne 2 rejetée après un trait : + 0 (caché par le trait). Dans ce modèle (COST_CMD + 2 mots ;
-# LINE = COST_CMD + 6 mots + trait) : + 6 par commande, + 2 par ligne tracée, 0 par ligne rejetée, + 3 si la ligne 1 est rejetée et qu'une ligne 2 suit.
-COST_LV_CMD = 6                 # LINE_V : par commande (deux mots présentés à la géométrie, drapeaux, retour au moteur)
-COST_LV_LINE = 2                # LINE_V : par ligne tracée, en plus du trait de LINE (flux de 6 mots de la géométrie, état S_LVW)
-COST_LV_REJ = 0                 # LINE_V : par ligne rejetée (drapeau d'une entrée du cache ≠ OK) : rien de plus
-COST_LV_REJ1 = 3                # LINE_V : la ligne 1 est rejetée ET une ligne 2 suit (i2 ≠ i1) : relecture des drapeaux de la ligne 2
 COST_GEO_WORD = 3               # par mot d'une commande 0x11-0x14 (au lieu de 1 pour les autres)
 COST_VTX = 94                   # VERTEX projeté, calcul après le dernier mot : 9 produits, 3 sommes, 29 + 29 + 16 pas de division, cache
 #                                 (78 si K ≥ ze : pas de division de zs, R28 ; le modèle ne distingue pas ce cas : on garde le pire)
 COST_VTX_NEAR = 14              # VERTEX derrière le plan proche : transformation seulement, pas de division
 COST_TRI_CACHE = 4              # TRI rejeté par le cache : lecture du mot 3 des 3 entrées
+# étape 12 (rapport 18), mesuré sur le RTL : 990 pixels avec Z : 2 454 cycles ; 98 pixels : 488 ; 10 pixels : 205 ; 990 pixels sans Z : 1 327
+COST_V2_SETUP = 80              # triangle dessiné : mots, setup et fin (le setup du triangle suivant recouvre en partie le dessin : non compté)
+COST_GLYPH = 60                 # GLYPH : multiplication de l'adresse et 16 départs de ligne, en plus des rafales
 COST_TRI_EMIT = 17              # TRI accepté : lecture du cache + émission des 13 mots du TRI_2D (avant le setup du triangle)
 
 
@@ -221,6 +213,7 @@ def motif16(a22, inv=0):
 R_ID, R_STAT, R_FREE, R_CMD, R_VFRAME, R_TEST, R_CNT, R_ERR = range(8)
 R_GWIN, R_DISP, R_BASE_H, R_BASE_L, R_W, R_H, R_SDCAL, R_LEDS = range(8, 16)
 R_REJ, R_PIX, R_CERR, R_LOST = 16, 17, 18, 19
+R_CAPS = 20                     # 0xF0B4 GFX_CAPS (rapport 18) : 2 = moteur version 2 ; 0 sur l'ancienne carte
 
 # Registres vidéo hérités reçus par le miroir (§6.1) : 0xF010 + n, masque des bits gardés
 VREG_MASK = [0x0FFF, 0x0003, 0x000F, 0x00FF, 0x0000, 0x0001, 0x000F, 0x0FFF]   # 0xF014 (VID_FRAME) : lecture seule
@@ -254,11 +247,6 @@ class SdramVue:
             m = min(n - i, WIN_WORDS - off)
             c._page((a + i) >> 12)[off:off + m] = array('H', v[i:i + m])
             i += m
-
-
-def longueurs_etape(etape):
-    """Table des longueurs de commande (en-tête compris) de la carte à cette étape : 0x15 et 0x16 depuis l'étape 9, 0x1F (LINE_V) depuis l'étape 10."""
-    return LONGUEURS_LV if etape >= 10 else LONGUEURS_TEX if etape >= 9 else LONGUEURS
 
 
 class GfxCard:
@@ -341,12 +329,14 @@ class GfxCard:
         self.rej = self.pix = self.cerr = self.lost = 0
         self.lost_flag = 0              # GFX_STAT[10] : collant jusqu'à la lecture de GFX_LOST
         self.cmds = deque()             # FIFO de commandes (§10.1) : (cycle d'arrivée, mot)
+        self.liste = deque()            # mots qui restent de la liste d'un CALL (étape 12)
         self._pixfrac = 0               # pixels écrits pas encore comptés dans GFX_PIX (÷ 256)
         self.eng_t = float(cycles)      # cycle CPU où le moteur sera libre
         self.cur_end = float(cycles)    # fin de la commande en cours
         tex = self.etape >= 9                   # étape 9 : tramage et textures ; la mémoire de texture survit au reset du bus (§15.2)
-        self.model = (Moteur(SdramVue(self), tri_2d=self.etape >= 6, geo=self.etape >= 7, tex=tex, transp=self.etape >= 9,
-                             ligne_v=self.etape >= 10, tex_mem=self.model.tex_mem if tex and self.model is not None else None) if self.etape >= 5 else None)
+        self.model = (Moteur(SdramVue(self), tri_2d=self.etape >= 6, geo=self.etape >= 7, tex=tex, transp=self.etape >= 9, v2=self.etape >= 12,
+                             uv_mem=self.model.uv if self.etape >= 12 and self.model is not None else None,
+                             tex_mem=self.model.tex_mem if tex and self.model is not None else None) if self.etape >= 5 else None)
         self.swap_log = []              # (base, attend, cycle du décodage, cycle où le moteur repart) de chaque SWAP (pour les tests)
         self.fifo_max = 0               # plus grand nombre de mots vus dans la FIFO de commandes (pour les tests)
         self.bank = [0, 1]              # copies de BANK0 / BANK1 (étape 8) : 0 et 1 au reset, comme la carte CPU
@@ -622,8 +612,6 @@ class GfxCard:
             v |= 1 << 3                                           # échange (DISP_BASE écrit) pas encore pris : attend le blanking
         if self.etape >= 5:
             v |= (int(self.busy()) << 1) | (int(not self.cmds) << 2) | (self.lost_flag << 10)
-        if self.etape >= 10:
-            v |= 1 << 12                                          # étape 10 : la carte connaît LINE_V (rapport 04 §2) ; 0 sur les cartes plus anciennes (le bit 11 est late_flag : jamais à 1 ici)
         if self.legacy and self.fb_shown() == self.vreg[5] & 1:
             v |= 1 << 7                                           # étape 8 : image 4 bits affichée = demandée
         return v
@@ -683,7 +671,9 @@ class GfxCard:
             if r == R_LOST:
                 self.lost_flag = 0                                # GFX_STAT[10] retombe à la lecture de GFX_LOST
             return v & MASK
-        return 0                                                  # GFX_CMD (écriture seule), réservés 0xF0B4-0xF0BF
+        if r == R_CAPS:
+            return 2 if self.etape >= 12 else 0
+        return 0                                                  # GFX_CMD (écriture seule), réservés 0xF0B5-0xF0BF
 
     def reg_write(self, r, v):
         if r == R_CMD:
@@ -746,22 +736,31 @@ class GfxCard:
 
     def busy(self):
         """GFX_STAT[1] : une commande est en cours (ou des mots attendent dans la FIFO)."""
-        return bool(self.cmds) or self.cur_end > self.now
+        return bool(self.cmds) or bool(self.liste) or self.cur_end > self.now
 
     def _engine(self, now):
         """Fait avancer le moteur jusqu'au cycle CPU `now` : lance, dans l'ordre, chaque commande dont tous les mots sont arrivés
         et qui peut démarrer (moteur libre) avant `now`."""
         if self.etape < 5 or not self.moteur_actif:
             return
-        q = self.cmds
-        while q:
-            n = longueurs_etape(self.etape).get(q[0][1] >> 8, 1)    # code inconnu : en-tête seul (§10.1)
-            if len(q) < n:
+        q, li = self.cmds, self.liste
+        longueurs = LONGUEURS_V2 if self.etape >= 12 else LONGUEURS_TEX if self.etape >= 9 else LONGUEURS
+        while q or li:
+            n = longueurs.get((li[0] if li else q[0][1]) >> 8, 1)     # code inconnu : en-tête seul (§10.1)
+            nl = min(n, len(li))                                  # mots pris dans la liste d'un CALL, le reste dans la FIFO
+            if len(q) < n - nl:
                 break                                             # les mots suivants ne sont pas arrivés
-            start = max(self.eng_t, q[n - 1][0])
+            start = max(self.eng_t, q[n - nl - 1][0]) if n > nl else self.eng_t
             if start > now:
                 break
-            self._run(start, [q.popleft()[1] for _ in range(n)])
+            mots = [li.popleft() for _ in range(nl)] + [q.popleft()[1] for _ in range(n - nl)]
+            if mots[0] >> 8 == C_CALL and self.etape >= 12:
+                if nl < n:                                        # un CALL dans une liste est ignoré ; sinon la liste passe avant la FIFO
+                    base = ((mots[1] & 0x3F) << 16) | mots[2]
+                    li.extend(int(v) for v in self.model._lire(base, mots[3]))
+                    self.eng_t = start + (12 + len(li) * 0.55) / CORE_PER_CPU
+                continue
+            self._run(start, mots)
 
     def _run(self, start, words):
         """Exécute UNE commande complète qui démarre au cycle CPU `start` (ses mots quittent la FIFO à cet instant)."""
@@ -770,7 +769,7 @@ class GfxCard:
         c0, x0, r0 = m.compteurs['cerr'], m.compteurs['pix'], m.compteurs.get('rej', 0)
         a0 = dict(m.acces)
         cache_ok = True
-        if code == 0x14 and self.etape >= 7 and len(words) >= 2:  # TRI : les 3 entrées du cache sont-elles utilisables ? (avant l'exécution)
+        if (code == 0x14 or (code == C_TRI3_TEX and self.etape >= 12)) and self.etape >= 7 and len(words) >= 2:  # TRI : les 3 entrées du cache sont-elles utilisables ? (avant l'exécution)
             cache_ok = all(m.cache[i][4] == 0 for i in (p, words[1] >> 8, words[1] & 0xFF))
         m.execute(words)
         self.cerr = (self.cerr + m.compteurs['cerr'] - c0) & MASK
@@ -783,27 +782,24 @@ class GfxCard:
         if da['pas']:
             core += da['pas'] * COST_LINE_STEP + (m.compteurs['pix'] - x0) * COST_LINE_WRITE
         if self.etape >= 7:                                       # géométrie (étape 7)
-            if 0x11 <= code <= 0x14:
+            if 0x11 <= code <= 0x14 or code in (C_VERTEX_TEX, C_TRI3_TEX):
                 core += (COST_GEO_WORD - 1) * len(words)          # les mots passent un par un par l'interpréteur
             core += da.get('vtx', 0) * COST_VTX + da.get('vtx_court', 0) * COST_VTX_NEAR
-            if code == 0x14:
+            if code == 0x14 or code == C_TRI3_TEX:
                 core += COST_TRI_EMIT if cache_ok else COST_TRI_CACHE
-        if self.etape >= 10:                                      # LINE_V : le trait est celui de LINE (pas et pixels déjà comptés ci-dessus)
-            core += da.get('lv', 0) * COST_LV_LINE + da.get('lv_court', 0) * COST_LV_REJ
-            if code == gfx_model.C_LINE_V and len(words) >= 2:
-                core += COST_LV_CMD
-                i1, i2 = words[1] >> 8, words[1] & 0xFF
-                if i2 != i1 and (m.cache[p][4] != gfx_model.FLAG_OK or m.cache[i1][4] != gfx_model.FLAG_OK):
-                    core += COST_LV_REJ1                          # LINE_V ne change pas le cache : ses drapeaux sont ceux d'avant la commande
         if da.get('tex'):                                         # LOAD_TEX (étape 9) : COST_CMD + 3 mots déjà comptés
             core += COST_TEX_LOAD + da['tex'] * COST_TEX_TEXEL
+        core += da.get('glyph', 0) * COST_GLYPH
         core += da.get('tri_tex', 0) * COST_TEX_SETUP             # TRI_TEX dessiné (étape 9) : setup plus long
-        if da.get('trav'):                                        # triangle transparent (étape 9e) : lecture de la couleur de la cible
+        if da.get('trav') and self.etape < 12:                                        # triangle transparent (étape 9e) : lecture de la couleur de la cible
             core += da['trav'] * COST_TRANSP_TRAV + da['boite'] * COST_TRANSP_BOX
         if code == 0x05 and (p & 2) and self.etape >= 9:         # BLIT p[1] (étape 9e) : 1 rafale de destination sur 3 (source, destination, écriture)
             core += da['rafales'] / 3 * COST_BLIT_TRANSP_BURST
         if da.get('tri') or da.get('tri_court'):                  # TRI_2D (étape 6) et TRI (étape 7)
-            core += da['tri'] * COST_TRI_SETUP + da['boite'] * COST_TRI_PIXEL
+            if self.etape >= 12:                                  # parcours en serpentin, rafales enchaînées (rapport 18)
+                core += da['tri'] * COST_V2_SETUP + da['v2_acces']
+            else:
+                core += da['tri'] * COST_TRI_SETUP + da['boite'] * COST_TRI_PIXEL
             if cache_ok:                                          # un TRI rejeté par le cache ne passe pas par le triangle
                 core += da['tri_court'] * COST_TRI_REJ
         end = start + core / CORE_PER_CPU
