@@ -1,0 +1,2 @@
+n=$1; top=$2; shift 2
+iverilog -g2005 -DIM1_SIM "$@" "-DTB_NAME=\"$n\"" -s $top -o build/pb_$n planb/tb_abs.v planb/tb_planb_mon.v planb/tb_planb.v planb/mega_planb.v im1_ref.v es/es_ref.v es/usb_host_es.v es/audio_es.v tb_system_ref.v sdram/sdram_model.v gfx/verif/sdram_rafale_model.v gfx/gfx_ref.v gfx/video_gfx.v gfx/tmds_gfx.v gfx/sdram_gfx.v gfx/moteur_gfx.v gfx/tri_gfx.v gfx/geo_gfx.v 2>&1 | head -6; vvp -n build/pb_$n > build/pb_$n.log; echo "$n: $(grep -E 'OK|ECHEC|ERREUR' build/pb_$n.log | head -4)"

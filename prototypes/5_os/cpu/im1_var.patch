@@ -1,0 +1,11 @@
+--- a/im1_ref.v
++++ b/im1_ref.v
+@@ -2146,7 +2146,7 @@
+ //      READ suivant (105,2 ns + d). Les lectures simples (RD_S + rd_extra, sur le bus tenu) ne changent pas.
+ //      Valable à 25,2 MHz, horloge inversée, CL = 2 (la carte CPU) : à refaire pour une autre horloge.
+ //    - Durée à 25,2 MHz, contrôleur libre : req au cycle 0, ln_we aux cycles 6 à 9, busy retombe au cycle 9.
+-module im1r_sdram #(
++module im1r_sdram_o #(
+     parameter integer LIGNE        = 0,          // 1 : lecture d'une ligne de 8 mots (cache d'instructions)
+     parameter integer CLK_HZ       = 25_200_000,
+     parameter integer CAS_LAT      = 2,          // 2 ou 3 (tCK minimal de la puce : 10 ns à CL = 2)

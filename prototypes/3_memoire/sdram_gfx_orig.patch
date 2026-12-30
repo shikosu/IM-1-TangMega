@@ -1,0 +1,11 @@
+--- a/gfx/sdram_gfx.v
++++ b/gfx/sdram_gfx.v
+@@ -348,6 +348,8 @@
+         else        c_rvalid <= h_any ? un(h_port) : 4'd0;
+     always @(posedge clk)
+         c_rdata <= h_edge ? dq_nr : dq_p2;
++
++ bilan_gfx bil(.clk(clk),.req(c_req),.ack(c_ack),.rv(c_rvalid),.wq(c_wreq));
+ endmodule
+ 
+ 

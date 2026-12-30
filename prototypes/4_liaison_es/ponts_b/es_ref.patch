@@ -1,0 +1,25 @@
+--- a/es/es_ref.v
++++ b/es/es_ref.v
+@@ -221,18 +221,16 @@
+ 
+     input  wire        rst_clk_n,         // reset des horloges I2S : mise sous tension seulement (BCLK et WS ne s'arrêtent pas sur S1)
+     output wire        i2s_bclk, i2s_ws, i2s_din,   // vers le MAX98357A de CETTE carte
++    input wire b_we, b_re, input wire [7:0] b_a, input wire [15:0] b_d, output wire [15:0] b_q,
+     output wire        pa_en              // 1 = ampli allumé (SD_MODE)
+ );
+     wire        reg_we, reg_re, act;
+     wire [7:0]  reg_addr;
+     wire [15:0] reg_wdata, n_ok, n_err;
+     reg  [15:0] reg_rdata;
+-    im1es_link u_link (
+-        .clk(clk), .rst_n(rst_n),
+-        .req_i(req_i), .we_i(we_i), .ad_i(ad_i), .ad_o(ad_o), .ad_oe(ad_oe), .ack_o(ack_o),
+-        .reg_we(reg_we), .reg_re(reg_re), .reg_addr(reg_addr), .reg_wdata(reg_wdata), .reg_rdata(reg_rdata),
+-        .n_ok(n_ok), .n_err(n_err), .act(act)
+-    );
++    assign reg_we = b_we; assign reg_re = b_re; assign reg_addr = b_a; assign reg_wdata = b_d; assign b_q = reg_rdata; assign act = b_we | b_re;
++    reg [15:0] nk; always @(posedge clk or negedge rst_n) if (!rst_n) nk <= 0; else if (act) nk <= nk + 1;
++    assign n_ok = nk + act; assign n_err = 0; assign ad_o = 0; assign ad_oe = 0; assign ack_o = 0;
+ 
+     // ---- prête : 16 cycles après la fin du reset ----
+     reg [4:0] rdy_cnt;

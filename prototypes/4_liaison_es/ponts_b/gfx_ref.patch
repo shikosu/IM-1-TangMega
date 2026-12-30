@@ -1,0 +1,30 @@
+--- a/gfx/gfx_ref.v
++++ b/gfx/gfx_ref.v
+@@ -418,6 +418,7 @@
+     output wire        bus_ack,
+     output wire        bus_rdy_n,
+     // ---- horloges et reset local ----
++    input wire b_wv, input wire [15:0] b_wa, b_wd, output wire b_wr, input wire b_rv, input wire [15:0] b_ra, output wire b_rd, output wire [15:0] b_rq,
+     input  wire        clk_core,
+     input  wire        clk_pix,
+     input  wire        rst_loc_n,
+@@ -478,13 +479,12 @@
+     wire [15:0] l_wr_addr, l_wr_data, l_rd_addr, n_ok, n_err;
+     reg         l_rd_done;
+     reg  [15:0] l_rd_data;
+-    im1gfx_link u_link (
+-        .clk(bus_clk), .rst_n(rst_b_n),
+-        .req_i(bus_req), .we_i(bus_we), .ad_i(bus_ad_i), .ad_o(bus_ad_o), .ad_oe(bus_ad_oe), .ack_o(bus_ack),
+-        .wr_valid(l_wr_valid), .wr_addr(l_wr_addr), .wr_data(l_wr_data), .wr_ready(l_wr_ready),
+-        .rd_valid(l_rd_valid), .rd_addr(l_rd_addr), .rd_done(l_rd_done), .rd_data(l_rd_data),
+-        .n_ok(n_ok), .n_err(n_err), .act(l_act)
+-    );
++    assign l_wr_valid = b_wv; assign l_wr_addr = b_wa; assign l_wr_data = b_wd; assign b_wr = l_wr_ready;
++    assign l_rd_valid = b_rv; assign l_rd_addr = b_ra; assign b_rd = l_rd_done; assign b_rq = l_rd_data;
++    reg rvq; always @(posedge bus_clk) rvq <= b_rv;
++    assign l_act = (b_wv & l_wr_ready) | (b_rv & ~rvq);
++    reg [15:0] nk; always @(posedge bus_clk or negedge rst_b_n) if (!rst_b_n) nk <= 0; else if (l_act) nk <= nk + 1;
++    assign n_ok = nk + l_act; assign n_err = 0; assign bus_ad_o = 0; assign bus_ad_oe = 0; assign bus_ack = 0;
+ 
+     // ---- prête : 16 cycles après la fin du reset (comme la carte E/S) ----
+     reg [4:0] rdy_cnt;

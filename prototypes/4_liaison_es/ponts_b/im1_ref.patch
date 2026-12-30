@@ -1,0 +1,54 @@
+--- a/im1_ref.v
++++ b/im1_ref.v
+@@ -3071,6 +3071,8 @@
+     output wire        bus_req_gfx,
+     input  wire        bus_ack_gfx,
+     input  wire        bus_rdy_n_gfx,
++    output wire b_es_we, b_es_re, output wire [7:0] b_es_a, output wire [15:0] b_es_d, input wire [15:0] b_es_q,
++    output wire b_wv, output wire [15:0] b_wa, b_wd, input wire b_wr, output wire b_rv, output wire [15:0] b_ra, input wire b_rd, input wire [15:0] b_rq,
+     output wire       halted
+ );
+     // ======================= CPU =======================
+@@ -3474,15 +3476,11 @@
+     wire       br_on_bus, gb_on_bus;      // partage du bus (rapport 16 §5.2) : quel pont a un paquet sur le bus
+     wire       br_we, gb_we, br_ad_oe, gb_ad_oe;
+     wire [7:0] br_ad_o, gb_ad_o;
+-    im1r_bridge #(.RX_NEG(BUS_RX_NEG)) u_bridge (
+-        .clk(clk_pix), .rst_n(rst_pix_n),
+-        .start_rd(d_re & io_remote), .start_wr(d_we & io_remote),
+-        .addr(d_addr[7:0]), .wdata(d_wdata), .stall(br_stall), .rdata(br_rdata), .rfail(br_rfail),
+-        .stat(br_stat), .stat_clr(io_re & (d_addr[7:0] == 8'hF0)),
+-        .bus_free(~gb_on_bus), .on_bus(br_on_bus),
+-        .req_o(bus_req_es), .we_o(br_we), .ad_o(br_ad_o), .ad_oe(br_ad_oe),
+-        .ad_i(bus_ad_i), .ack_i(bus_ack_es), .rdy_n_i(bus_rdy_n_es)
+-    );
++    im1m_pont_es #(.GARDE(`GARDE)) u_bridge (
++        .clk(clk_pix), .rst_n(rst_pix_n), .start_rd(d_re & io_remote), .start_wr(d_we & io_remote),
++        .addr(d_addr[7:0]), .wdata(d_wdata), .stall(br_stall), .rdata(br_rdata), .rfail(br_rfail), .stat(br_stat),
++        .reg_we(b_es_we), .reg_re(b_es_re), .reg_addr(b_es_a), .reg_wdata(b_es_d), .reg_rdata(b_es_q), .rdy_n(bus_rdy_n_es));
++    assign br_on_bus = 0; assign br_we = 0; assign br_ad_oe = 0; assign br_ad_o = 0; assign bus_req_es = 0;
+ 
+     // ======================= Pont vers la carte graphique (rapport 16 §5) =======================
+     // Écritures « miroir » (§5.4) : faites en local comme avant (VRAM, attributs, registres, SDRAM) ET postées vers la
+@@ -3501,15 +3499,12 @@
+     // FETCH par la SDRAM, le pont E/S ou la FIFO pleine ; le pont graphique la garde (FIFO ou attente) jusqu'à ce qu'elle parte.
+     wire [1:0] gb_stat;                   // LINK_STAT [2] carte graphique prête, [3] délai dépassé côté graphique
+     generate if ((GFX_MASK != 16'h0000) || (GFX_MIRROR != 3'b000) || (GFX_WIN != 0) || (CPU_VIDEO == 0)) begin : g_gfx
+-        im1r_gbridge #(.RX_NEG(BUS_RX_NEG)) u_gbridge (
+-            .clk(clk_pix), .rst_n(rst_pix_n),
+-            .start_rd(d_re & (gfx_rd | attr_rem)), .start_wr(d_we & gfx_wr),
+-            .addr(d_addr), .wdata(d_wdata), .stall(gb_stall), .rdata(gb_rdata), .rfail(),
+-            .stat(gb_stat), .stat_clr(io_re & (d_addr[7:0] == 8'hF0)),
+-            .bus_free(~br_on_bus & ~br_stall), .on_bus(gb_on_bus),   // la carte E/S passe d'abord (br_stall : demande en cours)
+-            .req_o(bus_req_gfx), .we_o(gb_we), .ad_o(gb_ad_o), .ad_oe(gb_ad_oe),
+-            .ad_i(bus_ad_i), .ack_i(bus_ack_gfx), .rdy_n_i(bus_rdy_n_gfx)
+-        );
++        im1m_pont_gfx u_gbridge (
++            .clk(clk_pix), .rst_n(rst_pix_n), .start_rd(d_re & (gfx_rd | attr_rem)), .start_wr(d_we & gfx_wr),
++            .addr(d_addr), .wdata(d_wdata), .stall(gb_stall), .rdata(gb_rdata), .rfail(), .stat(gb_stat),
++            .wr_valid(b_wv), .wr_addr(b_wa), .wr_data(b_wd), .wr_ready(b_wr), .rd_valid(b_rv), .rd_addr(b_ra), .rd_done(b_rd), .rd_data(b_rq),
++            .rdy_n(bus_rdy_n_gfx));
++        assign gb_on_bus = 0; assign bus_req_gfx = 0; assign gb_we = 0; assign gb_ad_o = 0; assign gb_ad_oe = 0;
+     end else begin : g_nogfx              // pas de carte graphique (défaut) : rien ne change, REQ_GFX reste à 0
+         assign gb_stall    = 1'b0;
+         assign gb_rdata    = 16'h0000;

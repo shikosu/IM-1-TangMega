@@ -1,0 +1,11 @@
+--- a/gfx/sdram_gfx.v
++++ b/gfx/sdram_gfx.v
+@@ -93,7 +93,7 @@
+ // =============================================================================
+ `timescale 1ns/1ps
+ 
+-module im1gfx_sdram #(
++module im1gfx_sdram_o #(
+     parameter integer CLK_HZ    = 74_250_000, // fréquence de clk
+     // Délais de la puce, grade -7 de la fiche EM638325 (picosecondes), comme im1r_sdram
+     parameter integer TRC_PS    = 70_000,     // ACTIVE → ACTIVE (même banque) ; AUTO REFRESH → commande

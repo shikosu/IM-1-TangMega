@@ -1,0 +1,5 @@
+create_clock -name clk_sys -period 39.683 [get_ports {clk_sys}]
+create_clock -name clk_core -period 13.468 [get_ports {clk_core}]
+create_clock -name clk_vid -period 13.468 [get_ports {clk_vid}]
+create_clock -name clk_usb -period 20.833 [get_ports {clk_usb}]
+set_clock_groups -asynchronous -group [get_clocks {clk_sys}] -group [get_clocks {clk_core}] -group [get_clocks {clk_vid}] -group [get_clocks {clk_usb}]

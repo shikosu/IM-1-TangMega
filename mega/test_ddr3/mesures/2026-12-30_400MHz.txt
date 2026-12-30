@@ -1,0 +1,78 @@
+=== IM-1 TangMega : test DDR3 maison, v1 ===
+1 cycle = 10 ns (100 MHz), 1 commande = 32 octets
+Calibration reussie 27303 us apres la mise en marche
+Fils d'adresse                      : fautes basse 00000000 haute 00000000, capacite vue 1024 Mo
+Ecriture suivie, motif A            : 2852 Mo/s
+Lecture suivie, motif A             : 2929 Mo/s, 0 erreurs, 30 lectures en vol au plus
+Ecriture suivie, motif inverse      : 2852 Mo/s
+Lecture suivie, motif inverse       : 2929 Mo/s, 0 erreurs, 30 lectures en vol au plus
+Ecriture suivie, commutation max    : 2852 Mo/s
+Lecture suivie, commutation max     : 2929 Mo/s, 0 erreurs, 30 lectures en vol au plus
+Masques d'octets                    : 0 erreurs
+Latence, meme ligne                 : min 26, moyenne 26,9, max 58 cycles, 0 erreurs
+Latence, autre ligne, meme banque   : min 30, moyenne 32,3, max 58 cycles, 0 erreurs
+Latence, adresse au hasard          : min 30, moyenne 32,5, max 58 cycles, 0 erreurs
+Latence juste apres une ecriture    : min 32, moyenne 36,9, max 67 cycles, 0 erreurs
+Groupe isole de  64 octets          : debut 32,5, fin 33,8 cycles en moyenne, 0 erreurs
+Groupe isole de 128 octets          : debut 32,4, fin 35,8 cycles en moyenne, 0 erreurs
+Groupe isole de 256 octets          : debut 32,5, fin 40,1 cycles en moyenne, 0 erreurs
+Debit au hasard, par  32 octets     : 441 Mo/s, 0 erreurs, 12 lectures en vol au plus
+Debit au hasard, par  64 octets     : 766 Mo/s, 0 erreurs, 16 lectures en vol au plus
+Debit au hasard, par 128 octets     : 1226 Mo/s, 0 erreurs, 20 lectures en vol au plus
+Debit au hasard, par 256 octets     : 1751 Mo/s, 0 erreurs, 24 lectures en vol au plus
+Ecriture au hasard, par 32 octets   : 309 Mo/s
+Hasard, 1 ecriture / 1 lecture      : 363 Mo/s, 0 erreurs, 6 lectures en vol au plus
+Relecture apres ces ecritures       : 0 erreurs
+Ecrire puis relire aussitot         : 0 erreurs
+Retention, attente de 10 s          : 0 erreurs
+== Passage 1 fini : 0 erreurs au total, 17 s ==
+
+Ecriture suivie, motif A            : 2852 Mo/s
+Lecture suivie, motif A             : 2929 Mo/s, 0 erreurs, 30 lectures en vol au plus
+Ecriture suivie, motif inverse      : 2852 Mo/s
+Lecture suivie, motif inverse       : 2928 Mo/s, 0 erreurs, 30 lectures en vol au plus
+Ecriture suivie, commutation max    : 2852 Mo/s
+Lecture suivie, commutation max     : 2928 Mo/s, 0 erreurs, 30 lectures en vol au plus
+Masques d'octets                    : 0 erreurs
+Latence, meme ligne                 : min 26, moyenne 26,9, max 58 cycles, 0 erreurs
+Latence, autre ligne, meme banque   : min 30, moyenne 32,3, max 58 cycles, 0 erreurs
+Latence, adresse au hasard          : min 30, moyenne 32,5, max 58 cycles, 0 erreurs
+Latence juste apres une ecriture    : min 34, moyenne 36,9, max 67 cycles, 0 erreurs
+Groupe isole de  64 octets          : debut 32,5, fin 33,8 cycles en moyenne, 0 erreurs
+Groupe isole de 128 octets          : debut 32,5, fin 35,8 cycles en moyenne, 0 erreurs
+Groupe isole de 256 octets          : debut 32,5, fin 40,0 cycles en moyenne, 0 erreurs
+Debit au hasard, par  32 octets     : 441 Mo/s, 0 erreurs, 12 lectures en vol au plus
+Debit au hasard, par  64 octets     : 766 Mo/s, 0 erreurs, 16 lectures en vol au plus
+Debit au hasard, par 128 octets     : 1229 Mo/s, 0 erreurs, 20 lectures en vol au plus
+Debit au hasard, par 256 octets     : 1751 Mo/s, 0 erreurs, 24 lectures en vol au plus
+Ecriture au hasard, par 32 octets   : 309 Mo/s
+Hasard, 1 ecriture / 1 lecture      : 363 Mo/s, 0 erreurs, 6 lectures en vol au plus
+Relecture apres ces ecritures       : 0 erreurs
+Ecrire puis relire aussitot         : 0 erreurs
+Retention, attente de 10 s          : 0 erreurs
+== Passage 2 fini : 0 erreurs au total, 34 s ==
+
+Ecriture suivie, motif A            : 2852 Mo/s
+Lecture suivie, motif A             : 2929 Mo/s, 0 erreurs, 30 lectures en vol au plus
+Ecriture suivie, motif inverse      : 2852 Mo/s
+Lecture suivie, motif inverse       : 2929 Mo/s, 0 erreurs, 30 lectures en vol au plus
+Ecriture suivie, commutation max    : 2852 Mo/s
+Lecture suivie, commutation max     : 2928 Mo/s, 0 erreurs, 30 lectures en vol au plus
+Masques d'octets                    : 0 erreurs
+Latence, meme ligne                 : min 26, moyenne 26,8, max 58 cycles, 0 erreurs
+Latence, autre ligne, meme banque   : min 30, moyenne 32,3, max 58 cycles, 0 erreurs
+Latence, adresse au hasard          : min 30, moyenne 32,5, max 58 cycles, 0 erreurs
+Latence juste apres une ecriture    : min 34, moyenne 36,9, max 67 cycles, 0 erreurs
+Groupe isole de  64 octets          : debut 32,5, fin 33,8 cycles en moyenne, 0 erreurs
+Groupe isole de 128 octets          : debut 32,5, fin 35,8 cycles en moyenne, 0 erreurs
+Groupe isole de 256 octets          : debut 32,5, fin 40,0 cycles en moyenne, 0 erreurs
+Debit au hasard, par  32 octets     : 441 Mo/s, 0 erreurs, 12 lectures en vol au plus
+Debit au hasard, par  64 octets     : 766 Mo/s, 0 erreurs, 16 lectures en vol au plus
+Debit au hasard, par 128 octets     : 1229 Mo/s, 0 erreurs, 20 lectures en vol au plus
+Debit au hasard, par 256 octets     : 1751 Mo/s, 0 erreurs, 24 lectures en vol au plus
+Ecriture au hasard, par 32 octets   : 309 Mo/s
+Hasard, 1 ecriture / 1 lecture      : 363 Mo/s, 0 erreurs, 6 lectures en vol au plus
+Relecture apres ces ecritures       : 0 erreurs
+Ecrire puis relire aussitot         : 0 erreurs
+Retention, attente de 10 s          : 0 erreurs
+== Passage 3 fini : 0 erreurs au total, 51 s ==
