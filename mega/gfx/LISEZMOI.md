@@ -40,8 +40,8 @@ Autres essais :
 | Bancs officiels, `tb_g2dfifo` adapté | **35 sur 35 OK**, 0 ligne en retard dans les bancs 720p, 480p et 54 MHz |
 | `chevauche.py` | 34 images identiques sur 34 |
 | `sim/attaque/`, 60 graines avec `+ordre_d2=1 +h_tot=1 +coll=1` | 0 faute ; 21 mutants tués sur 22 (E2 survit) |
-| Attente maximale du CPU par la fenêtre (limite 767 cycles du bus) | 241 (`tb_gtex720`) |
-| 4 bancs 720p avec `+cpup=1 +gpa=3`, moteur en marche | en cours |
+| Attente maximale du CPU par la fenêtre, bancs officiels (limite 767 cycles du bus) | 241 (`tb_gtex720`) |
+| 4 bancs 720p avec `+cpup=1 +gpa=3`, moteur en marche | 4 sur 4 OK, images exactes, 0 ligne en retard ; CPU : 274 cycles du bus au pire ; balayage : 385 cycles au pire |
 | `bancs.sh -a` avec `+cpup=1` | en cours |
 
 ### Écran 720p pendant que le CPU charge la mémoire (version d'avant, `9586a74`)
