@@ -1,0 +1,28 @@
+// Broches de l'essai GPU + DDR3 en plus de celles de mega/test_ddr3/ddt.cst (quartz, bouton, UART, LED, DDR3, emplacement de u_pll) : construire.sh met les deux a la suite.
+// HDMI : exemples officiels de Sipeed (ELVDS_OBUF, LVCMOS33D). K14 : sens du HDMI, Dock 31005 SEULEMENT. PMOD0 : module PMOD-LEDx8. Voir rapports/1_carte.md.
+IO_LOC  "tmds_d_p[0]" J14,H14;
+IO_PORT "tmds_d_p[0]" IO_TYPE=LVCMOS33D PULL_MODE=NONE DRIVE=8;
+IO_LOC  "tmds_d_p[1]" J15,H15;
+IO_PORT "tmds_d_p[1]" IO_TYPE=LVCMOS33D PULL_MODE=NONE DRIVE=8;
+IO_LOC  "tmds_d_p[2]" K17,J17;
+IO_PORT "tmds_d_p[2]" IO_TYPE=LVCMOS33D PULL_MODE=NONE DRIVE=8;
+IO_LOC  "tmds_clk_p" G15,G16;
+IO_PORT "tmds_clk_p" IO_TYPE=LVCMOS33D PULL_MODE=NONE DRIVE=8;
+IO_LOC  "hdmi_dir" K14;
+IO_PORT "hdmi_dir" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+IO_LOC  "pmod_led_n[0]" P19;
+IO_PORT "pmod_led_n[0]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+IO_LOC  "pmod_led_n[1]" R19;
+IO_PORT "pmod_led_n[1]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+IO_LOC  "pmod_led_n[2]" T21;
+IO_PORT "pmod_led_n[2]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+IO_LOC  "pmod_led_n[3]" U21;
+IO_PORT "pmod_led_n[3]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+IO_LOC  "pmod_led_n[4]" P16;
+IO_PORT "pmod_led_n[4]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+IO_LOC  "pmod_led_n[5]" R17;
+IO_PORT "pmod_led_n[5]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+IO_LOC  "pmod_led_n[6]" R18;
+IO_PORT "pmod_led_n[6]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+IO_LOC  "pmod_led_n[7]" T18;
+IO_PORT "pmod_led_n[7]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;

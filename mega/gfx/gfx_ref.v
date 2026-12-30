@@ -1,6 +1,6 @@
 // =============================================================================
 //  VERSION DE PORTAGE (Tang Mega 138K) de coeurs/gfx/gfx_ref.v : seul le cablage des nouveaux ports de tri_gfx.v, moteur_gfx.v et memc_gfx.v change.
-//  Les broches sd_* restent pour les bancs officiels ; elles seront remplacees par le port de l'arbitre DDR3 quand le coeur unique sera assemble.
+//  Les broches sd_* restent pour les bancs officiels. Avec la macro IM1_DDR, elles sont a 0 et le coeur a un port memoire mem_* (paquets de 32 octets).
 // =============================================================================
 // =============================================================================
 //  IM-1 — CARTE GRAPHIQUE (3e Tang Nano 20K), implémentation de référence
@@ -450,6 +450,20 @@ module im1gfx_core #(
     // ---- ajout au §12.2 : état des PLL (LEDs 1 et 2) ----
     input  wire        pll_vid_lock,
     input  wire        pll_core_lock
+`ifdef IM1_DDR
+    // ---- port memoire du portage (clk_core) : vers im1m_pont_gpu (mega/mem) ; les broches sd_* sont alors a 0 ----
+    ,
+    input  wire         mem_pret,         // DDR3 calibree (deja synchronise sur clk_core)
+    output wire         mem_rst_n,        // reset a donner au pont, cote clk_core (le meme que celui du cache)
+    output wire         mem_v, mem_we,
+    output wire [17:0]  mem_a,
+    output wire [255:0] mem_d,
+    output wire [15:0]  mem_m,
+    input  wire         mem_r,
+    input  wire         mem_rv,
+    input  wire [255:0] mem_rd,
+    output wire         mem_rr
+`endif
 );
     localparam [0:0]  V720   = (VIDEO_720P != 0) ? 1'b1 : 1'b0;
     localparam [2:0]  SDCAL0 = SDCAL_INIT;
@@ -1046,8 +1060,19 @@ module im1gfx_core #(
     );
 
     // ---- contrôleur ----
+    //  Bancs officiels et synthèse d'essai : module im1gfx_sdram (sim/memc_banc.v, syn/mem_serie.v). Avec IM1_DDR : im1gfx_memd, cache et file d'écriture.
+`ifdef IM1_DDR
+    assign mem_rst_n = rst_cl_n;
+    assign {sd_cke, sd_cs_n, sd_ras_n, sd_cas_n, sd_we_n, sd_addr, sd_ba, sd_dqm, sd_dq_o, sd_dq_oe} = 55'd0;
+    im1gfx_memd u_sdram (
+        .clk(clk_core), .rst_n(rst_cl_n), .init_done(sd_init),
+        .mem_pret(mem_pret), .mem_v(mem_v), .mem_we(mem_we), .mem_a(mem_a), .mem_d(mem_d), .mem_m(mem_m), .mem_r(mem_r), .mem_rv(mem_rv), .mem_rd(mem_rd), .mem_rr(mem_rr),
+`else
     im1gfx_sdram #(.CLK_HZ(CORE_HZ)) u_sdram (
         .clk(clk_core), .rst_n(rst_cl_n), .cal(sdcal), .init_done(sd_init),
+        .sd_cke(sd_cke), .sd_cs_n(sd_cs_n), .sd_ras_n(sd_ras_n), .sd_cas_n(sd_cas_n), .sd_we_n(sd_we_n),
+        .sd_addr(sd_addr), .sd_ba(sd_ba), .sd_dqm(sd_dqm), .sd_dq_i(sd_dq_i), .sd_dq_o(sd_dq_o), .sd_dq_oe(sd_dq_oe),
+`endif
         .c_req  ({st_req,   tri_busy ? tri_req   : mot_req,   win_req,         bal_req}),
         .c_we   ({st_we,    tri_busy ? tri_we    : mot_we,    win_we,          1'b0}),
         .c_addr ({st_addr,  tri_busy ? tri_addr  : mot_addr,  win_a,           bal_addr}),
@@ -1058,9 +1083,7 @@ module im1gfx_core #(
         .c_rvalid(sd_rv), .c_rdata(sd_rdata), .c_rdata0(sd_rdata0),
         .f_v(~tri_busy & mot_fill), .f_c(mot_fc), .f_m(mot_fm), .d2_v(tri_busy & tri_dz), .d2_a(tri_a2), .d2_d(tri_d2),
         .h_v(tri_hg | mot_hg), .h_e(tri_hg ? tri_he : mot_he), .h_a0(tri_hg ? tri_h0 : mot_h0), .h_a1(tri_hg ? tri_h1 : mot_h1),
-        .h_s0(tri_hg ? {6'd0, o_tw} : mot_s0), .h_s1(tri_hg ? {6'd0, o_tw} : mot_s1), .h_w(tri_hg ? tri_hw : mot_hw), .h_r(tri_hg ? tri_hr : mot_hr), .h_pas(tri_hp | mot_hp),
-        .sd_cke(sd_cke), .sd_cs_n(sd_cs_n), .sd_ras_n(sd_ras_n), .sd_cas_n(sd_cas_n), .sd_we_n(sd_we_n),
-        .sd_addr(sd_addr), .sd_ba(sd_ba), .sd_dqm(sd_dqm), .sd_dq_i(sd_dq_i), .sd_dq_o(sd_dq_o), .sd_dq_oe(sd_dq_oe)
+        .h_s0(tri_hg ? {6'd0, o_tw} : mot_s0), .h_s1(tri_hg ? {6'd0, o_tw} : mot_s1), .h_w(tri_hg ? tri_hw : mot_hw), .h_r(tri_hg ? tri_hr : mot_hr), .h_pas(tri_hp | mot_hp)
     );
 
     // =========================================================================
