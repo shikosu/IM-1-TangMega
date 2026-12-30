@@ -127,13 +127,13 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     wire         y_fin = (~y_w & ~y_r) | (y_libre & (y_w ^ y_r));                   // Y sera vide au cycle suivant
     wire         fr_v  = r_v & (vfn != 0) & ~vh[LS+1];
     // ---- S : choix ----
-    reg          tv, xv, tq2, q2; reg [2:0] top, op_q; reg [17:0] txl, xl;           // etages T et X
+    reg          tv, tq2, q2; reg [2:0] top, op; reg [17:0] txl, xl;                 // etages T et X ; op : ce que X fait ce cycle (O_NO : rien), sort d'une bascule
     reg  [2:0]   op_s; reg [17:0] xl_s; reg q2_s;
     wire         vol_ok = (vfn < 7'd60);
-    wire         tR = tv & (top == O_RD | top == O_FL), xR = xv & (op_q == O_RD | op_q == O_FL);
-    wire [1:0]   kR = {1'b0, tR} + {1'b0, xR}, kS = {1'b0, tv & top == O_SC} + {1'b0, xv & op_q == O_SC}, kH = {1'b0, tv & top == O_HI} + {1'b0, xv & op_q == O_HI};
-    wire [1:0]   kW = {1'b0, tv & top == O_WR & ~tq2} + {1'b0, xv & op_q == O_WR & ~q2}, kV = {1'b0, tv & top == O_WR & tq2} + {1'b0, xv & op_q == O_WR & q2};
-    wire         kF = (tv & top == O_FR) | (xv & op_q == O_FR);
+    wire         tR = tv & (top == O_RD | top == O_FL), xR = (op == O_RD | op == O_FL);
+    wire [1:0]   kR = {1'b0, tR} + {1'b0, xR}, kS = {1'b0, tv & top == O_SC} + {1'b0, op == O_SC}, kH = {1'b0, tv & top == O_HI} + {1'b0, op == O_HI};
+    wire [1:0]   kW = {1'b0, tv & top == O_WR & ~tq2} + {1'b0, op == O_WR & ~q2}, kV = {1'b0, tv & top == O_WR & tq2} + {1'b0, op == O_WR & q2};
+    wire         kF = (tv & top == O_FR) | (op == O_FR);
     wire [9:0]   fz = {1'b0, fn} + {7'd0, fa[2:0]};                                  // mots jusqu'a la fin, depuis le debut de la ligne
     wire         enc = (kR == 2'd0) | (kR == 2'd1 & fz > 10'd8) | (kR == 2'd2 & fz > 10'd16);
     wire         pret_w = (wqn == 0) & (vqn == 0) & ~w1 & ~w2 & ~w3;
@@ -146,9 +146,8 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
         else if (vqn > {2'b00, kV}) begin op_s = O_WR; xl_s = vq_l[vqk]; q2_s = 1'b1; end
         else if (fs == F_RD & pret_w & enc & (on + kR < NQ) & vol_ok) begin op_s = O_RD; xl_s = fa[20:3] + {16'd0, kR}; end
         else if (fs == F_FL & pret_w & enc) begin op_s = O_FL; xl_s = fa[20:3] + {16'd0, kR}; end
-        else if ((hn > {6'd0, kH}) & ~h_v & vol_ok & (vfn < 7'd40)) begin op_s = O_HI; xl_s = hl + {16'd0, kH}; end
+        else if ((hn > {6'd0, kH}) & vol_ok & (vfn < 7'd40)) begin op_s = O_HI; xl_s = hl + {16'd0, kH}; end
     end
-    wire [2:0]   op = (xv & ~(op_q == O_HI & h_v)) ? op_q : O_NO;
     wire [LS-1:0] xs = xl[LS-1:0], ts = txl[LS-1:0];
     wire [TW-1:0] xt = xl[17:LS];
     // ---- T : etiquettes, lignes attendues par la file d'ordre, voie la plus ancienne ----
@@ -191,7 +190,7 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     assign       gel  = ((besB | byp | rempl | (op == O_SC)) & ~y_fin) | (besB & b_veut);
     assign       rate = neuf & vlk;
     wire         x_go = (op != O_NO) & ~rate & ~gel;
-    assign       tue  = rate | (tv & ((x_go & (xs == ts)) | (top == O_HI & h_v)));
+    assign       tue  = rate | (tv & x_go & (xs == ts));
     wire         xw = hit ? h1 : vw;
     wire [15:0]  xm = (op == O_WR) ? (q2 ? vq_m[vqr] : wq_m[wqr]) : fl_m;
     assign       r_r = r_v & ((vfn != 0) & (vh[LS+1] ? 1'b1 : (op == O_FR)));
@@ -239,7 +238,7 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     end
     assign repos = (fs == F_ID) & ~w1 & ~w2 & ~w3 & (wqn == 0) & (vqn == 0) & (on == 0) & (vfn == 0) & ~y_w & ~y_r & ~m_v & ~ar_we & (hn == 0);
     always @(posedge clk or negedge rst_n) if (!rst_n) begin
-        ini <= 0; init_done <= 0; fr_d <= 1'b0; fr_l <= 0; tv <= 1'b0; xv <= 1'b0; top <= O_NO; op_q <= O_NO; txl <= 18'd0; xl <= 18'd0; tq2 <= 1'b0; q2 <= 1'b0; c_ack <= 0; c_wreq <= 0; c_rvalid <= 0; fs <= F_ID; fp <= 0; fa <= 0; fn <= 0; rdo <= 0; fc <= 0; fm <= 0; ffirst <= 0;
+        ini <= 0; init_done <= 0; fr_d <= 1'b0; fr_l <= 0; tv <= 1'b0; top <= O_NO; op <= O_NO; txl <= 18'd0; xl <= 18'd0; tq2 <= 1'b0; q2 <= 1'b0; c_ack <= 0; c_wreq <= 0; c_rvalid <= 0; fs <= F_ID; fp <= 0; fa <= 0; fn <= 0; rdo <= 0; fc <= 0; fm <= 0; ffirst <= 0;
         w1 <= 0; w1l <= 0; w1a <= 0; w1p <= 0; w2 <= 0; w2l <= 0; w2a <= 0; w2p <= 0; w3 <= 0; w3l <= 0; w3a <= 0; w3d <= 0; w3b <= 0; wa_m <= 0; fd <= 0; fb <= 0; w1d <= 0; w2d <= 0; w1b <= 0; w2b <= 0; va_m <= 0; vqw <= 0; vqr <= 0; vqn <= 0; wqw <= 0; wqr <= 0; wqn <= 0; ov <= 0; ordy <= 0; ow <= 0; or_ <= 0; on <= 0; vfw <= 0; vfr <= 0; vfn <= 0;
         ss <= 0; sl <= 0; sn <= 0; smw <= 0; smr <= 0; smn <= 0; so <= 0; sow <= 0; son <= 0; sfw <= 0; sfr <= 0; sfn <= 0; sfres <= 0; hn <= 0; hl <= 0; ha0 <= 0; ha1 <= 0; hs0 <= 0; hs1 <= 0; hw <= 0; hr0 <= 0; hr1 <= 0; he <= 0; hp <= 0; hav0 <= 0; hav1 <= 0; hk <= 0; hmax <= 13'sd8;
         y_w <= 0; y_r <= 0; y_k <= 0; m_v <= 0; m_we <= 0; q1v <= 0; lv <= 0; nv <= 0; li <= 0; ll <= 0; lc <= 0; c_rdata <= 0; c_rdata0 <= 0;
@@ -299,9 +298,14 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
         sfn <= sfn + (r_v & (vfn != 0) & vh[LS+1]) - (so & (sfn != 0) & (son == 9'd1 | sow == 3'd7));
         sfres <= sfres + (x_go & op == O_SC) - (so & (sfn != 0) & (son == 9'd1 | sow == 3'd7));
         // ---- enchainement S, T, X ----
+        // Nouveau descripteur (h_v) : les prechargements de l'ancien qui sont en S et en T sont jetes ici, a l'entree des bascules. Celui qui est en X se finit
+        // (il ne fait que charger une ligne de trop). h_v n'entre donc plus dans la logique de X (chemin C).
         if (~gel | rate) begin
-            xv <= tv & ~tue; op_q <= top; xl <= txl; q2 <= tq2;
-            tv <= (op_s != O_NO) & ~tue; top <= op_s; txl <= xl_s; tq2 <= q2_s;
+            op <= (tv & ~tue & ~(top == O_HI & h_v)) ? top : O_NO; xl <= txl; q2 <= tq2;
+            tv <= (op_s != O_NO) & ~tue & ~(op_s == O_HI & h_v); top <= op_s; txl <= xl_s; tq2 <= q2_s;
+        end else if (h_v) begin                                                      // X attend : les prechargements de l'ancien descripteur sont jetes sur place
+            if (op == O_HI) op <= O_NO;
+            if (top == O_HI) tv <= 1'b0;
         end
         // ---- indices ----
         if (op == O_HI & x_go) begin hl <= hl + 18'd1; hn <= hn - 8'd1; end
