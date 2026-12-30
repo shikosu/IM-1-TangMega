@@ -93,11 +93,18 @@ class MiniLV(G.MiniGeo):
         r = G.MiniGeo.traduire(self, words)
         return r if remplacer else list(words)
 
-    def traduire(self, words):
-        """toute la liste : LINE_V -> LINE ; géométrie -> TRI_2D (sortie de MiniGeo) ; le reste inchangé"""
+    def traduire(self, words, dans_liste=False):
+        """toute la liste : LINE_V -> LINE ; géométrie -> TRI_2D (sortie de MiniGeo) ; le reste inchangé. CALL (0x17, version 2) : remplacé
+        par les mots de sa liste, lus par self.lire (mémoire initiale de la zone) ; un CALL dans une liste est ignoré (rapport 18, R51)."""
         out, i = [], 0
         while i < len(words):
             code = words[i] >> 8
+            if code == 0x17 and getattr(self, 'lire', None) is not None and i + 4 <= len(words):
+                if not dans_liste:
+                    base, n = ((words[i + 1] & 0x3F) << 16) | words[i + 2], words[i + 3]
+                    out += self.traduire([self.lire(base + k) for k in range(n)], dans_liste=True)
+                i += 4
+                continue
             n = LEN2.get(code)
             if n is None:
                 out.append(words[i])
@@ -456,6 +463,40 @@ def hand_cases(zb0):
     lv(c, 255, 0, 0)
     lv(c, 0, 255, 1)
     c.must_draw = True
+
+    # ---- cas ajoutés avec le port sur la version 2 de la carte (rapport 18 d'IM-1-gfx) ----
+    # L23 : LINE_V dans une liste lue par CALL (0x17) : l'en-tête et le mot {i1, i2} viennent de la liste, pas de la FIFO. La liste est rangée
+    # dans le plan Z de la zone (CLEAR de la couleur seule : le plan Z garde la liste ; LINE_V ne touche pas au Z).
+    c = mk("L23 LINE_V dans une liste lue par CALL (version 2) : carre de L01, FILL_RECT au milieu, une ligne rejetee ; puis un LINE_V hors liste", clear=1)
+    view(c)
+    vtx(c, 0, 10, 10, RED); vtx(c, 1, 50, 10, GRN); vtx(c, 2, 50, 40, BLU); vtx(c, 3, 10, 40, YEL); vtx(c, 4, 30, 30, CYA)
+    liste = LINE_V(0, 1, 2) + G.FILL(20, 20, 4, 4, MAG) + LINE_V(2, 3, 0) + LINE_V(200, 1, 1)      # 200 : jamais écrit : 1 rejet
+    base = c.S.SZ
+    c.ini[base - c.zbase:base - c.zbase + len(liste)] = liste
+    c.add(GM.call_mots(base, len(liste)))
+    c.nlv += 3
+    c.hrej += 1
+    lv(c, 4, 4, 4)
+    c.px = [(10, 10, YEL), (11, 10, RED), (30, 10, RED), (49, 10, RED), (50, 10, GRN), (50, 11, GRN), (50, 25, GRN), (50, 39, GRN),
+            (50, 40, BLU), (49, 40, BLU), (30, 40, BLU), (11, 40, BLU), (10, 40, YEL), (10, 39, YEL), (10, 25, YEL), (10, 11, YEL),
+            (21, 21, MAG), (30, 30, CYA), (30, 25, BG), (9, 10, BG), (51, 10, BG), (30, 9, BG), (30, 41, BG)]
+    c.hcerr = 0
+    c.must_draw = True
+
+    # L24 : ligne 1 HORIZONTALE tout entière hors de la cible (au-dessus, puis à droite) : la version 2 trace une ligne horizontale comme un
+    # FILL_RECT de hauteur 1, vide ici ; la ligne 2 doit quand même être tracée, et la commande finir
+    c = mk("L24 ligne 1 horizontale hors de la cible (au-dessus, a droite) puis ligne 2 tracee ; ligne horizontale coupee par un bord")
+    view(c)
+    vtx(c, 0, 10, -5, RED); vtx(c, 1, 40, -5, GRN); vtx(c, 2, 40, 20, BLU)
+    vtx(c, 3, 70, 5, YEL); vtx(c, 4, 90, 5, MAG); vtx(c, 5, 60, 30, CYA)
+    vtx(c, 6, -10, 44, WHT); vtx(c, 7, 20, 44, GRY)
+    lv(c, 0, 1, 2)             # rien, puis (40, -5) -> (40, 20) verte : y = 0 à 20
+    lv(c, 3, 4, 5)             # rien, puis (90, 5) -> (60, 30) magenta : x ≤ 63 seulement
+    lv(c, 6, 7, 7)             # horizontale coupée par le bord gauche : x = 0 à 20, blanche
+    c.px = [(40, 0, GRN), (40, 10, GRN), (40, 20, GRN), (40, 21, BG), (25, 0, BG), (10, 0, BG), (60, 30, MAG), (0, 44, WHT), (20, 44, WHT),
+            (21, 44, BG)]
+    c.absent = [RED, YEL]
+    c.must_draw = True
     return cases
 
 
@@ -682,6 +723,7 @@ def run_zone(c, words, avec_lv, mini=None):
     z0, zn = c.zbase, c.zn
     mem[z0:z0 + zn] = c.ini
     if mini is not None:
+        mini.lire = lambda a: c.ini[a - z0]                                       # CALL (version 2) : liste rangée dans la zone
         words = mini.traduire(words)
     eng = moteur(mem, avec_lv)
     eng.execute(words)

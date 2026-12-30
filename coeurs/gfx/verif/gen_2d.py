@@ -453,7 +453,7 @@ def hand_cases(rng):
     c.add(UNKNOWN(0x20)); c.add(UNKNOWN(0x42, 0xFF)); c.add(UNKNOWN(0xFF, 0xFF)); c.add(FILL(10, 10, 5, 5, 0x2222))
     c.add(UNKNOWN(0x2B)); c.add(UNKNOWN(0x0C)); c.add(UNKNOWN(0x0D)); c.add(UNKNOWN(0x0E))
     c.add([0x0300, 0x0300, 0x0301, 0x0001, 0x0001, 0x7777])          # des mots qui n'ont de sens qu'en en-tête : 0x0300 puis 0x0300...
-    c.add(UNKNOWN(0x80)); c.add(UNKNOWN(0x28)); c.add(UNKNOWN(0x1F)); c.add(UNKNOWN(0x09 + 0x7F, 0))
+    c.add(UNKNOWN(0x80)); c.add(UNKNOWN(0x28)); c.add(UNKNOWN(0x3F)); c.add(UNKNOWN(0x09 + 0x7F, 0))      # 0x3F : 0x1F est LINE_V
     cases.append(c)
 
     c, L = mk("H15 commandes inconnues sautées (en-tête seul) entre des FILL_RECT ; plus aucun code 3D sauté depuis l'étape 7", 0x0E2500, [(64, 40)])

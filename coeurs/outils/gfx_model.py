@@ -66,6 +66,13 @@ diff_images (nombre de pixels différents et le premier).
   (défaut) le bit 5 de SET_STATE et p[1] de BLIT sont SANS EFFET : comportement strictement celui de l'étape 9a-9b. Générateurs : le paramètre
   transp de liste_aleatoire et avec_transp de triangles_tex_aleatoires.
 
+Étape 10 (rapport 04 §2, Irchystem) : dans la classe Moteur(…, ligne_v=True) : LINE_V (0x1F, 2 mots {0x1F, i0} {i1, i2}) : la ligne i0 → i1 de la
+  couleur de i0, puis (si i2 ≠ i1) i1 → i2 de la couleur de i1, entre les pixels des sommets du cache (xs >> 4, ys >> 4), avec le trait et le
+  découpage de LINE. Une ligne dont un sommet est invalide, derrière ou hors format n'est pas tracée : compteurs['rej'] + 1 (GFX_REJ). ligne_v=True
+  impose geo=True (le cache de sommets). acces gagne 'lv' (lignes tracées) et 'lv_court' (lignes rejetées) : seulement avec ligne_v. Avec
+  ligne_v=False (défaut) 0x1F reste un code INCONNU : strictement le comportement de l'étape 9 (compteurs et acces compris). Générateur :
+  liste_aleatoire(ligne_v=True) ; mots : line_v_mots.
+
 Ligne de commande :
     python3 outils/gfx_model.py mire 720 sortie.ppm            (720 | 480 | petit)
     python3 outils/gfx_model.py compare a.ppm b.ppm            (aussi .hex : python3 … compare a.hex b.ppm 1280 720)
@@ -485,6 +492,8 @@ CODES_GEO_V2 = CODES_GEO + (C_VERTEX_TEX, C_TRI3_TEX)
 # bits de SET_STATE du rapport 18 (sans effet avec v2=False)
 ST_PERSP, ST_FILTRE, ST_ETIQ = 1 << 6, 1 << 9, 1 << 10      # perspective ; filtrage par tramage ; étiquette dans Z[15:14] (valeur : bits 12:11)
 TEX_MOTS_V2 = 8192                                    # mémoire de texture de la version 2 : 16 blocs de 512 texels (SET_TEX)
+C_LINE_V = 0x1F                                       # étape 10 (rapport 04 §2, Irchystem) : seulement avec Moteur(ligne_v=True) ; libre dans le rapport 17 §5
+LONGUEURS_LV = {**LONGUEURS_TEX, C_LINE_V: 2}         # LONGUEURS de l'étape 10 (0x1F cesse d'être inconnu : 2 mots)
 TEX_MOTS = 4096                                       # mémoire de texture : 4 096 texels RGB565 (4 BSRAM, §15.2)
 # matrice de Bayer 4 × 4 du tramage (§15.1) : BAYER[py & 3][px & 3]
 BAYER = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
@@ -691,14 +700,18 @@ class Moteur:
           Seul outils/gfx_card.py s'en sert (estimation du temps : COST_TRANSP_TRAV par travée et COST_TRANSP_BOX par pixel de la boîte, COST_BLIT_TRANSP_BURST par rafale de destination d'un BLIT p[1]) ; l'image n'en dépend pas.
     """
 
-    def __init__(self, mem, tri_2d=False, geo=False, tex=False, tex_mem=None, transp=False, v2=None, uv_mem=None):
+    def __init__(self, mem, tri_2d=False, geo=False, tex=False, tex_mem=None, transp=False, v2=None, uv_mem=None, ligne_v=False):
         self.mem = mem
+        self.ligne_v = ligne_v          # étape 10 (rapport 04 §2) : LINE_V (0x1F) ; impose geo=True (il lit le cache de sommets)
+        geo = geo or ligne_v
         self.transp = transp            # étape 9e (§15.3) : SET_STATE[5] et BLIT p[1] ; sinon sans effet (R43)
         self.geo = geo
         self.tex = tex
         self.v2 = v2 = bool(transp and tex and geo) if v2 is None else v2       # rapport 18 : la carte complète est la version 2 (v2=False : comme avant)
         self.tri_2d = tri_2d or geo or tex
         self.longueurs = LONGUEURS_V2 if v2 else LONGUEURS_TEX if tex else LONGUEURS
+        if ligne_v:                     # 0x1F : 2 mots ; sans ligne_v il reste un code INCONNU (cerr + 1, en-tête seul sauté), comme avant
+            self.longueurs = {**self.longueurs, C_LINE_V: 2}
         self.uv = uv_mem if uv_mem is not None else [(0, 0)] * 256              # u, v de chaque sommet du cache (VERTEX_TEX) : le reset ne les efface pas
         self.tex_mem = tex_mem if tex_mem is not None else [0] * (TEX_MOTS_V2 if v2 else TEX_MOTS)          # R33 : mémoire de texture, vidée seulement à la construction
         self._tex_tab = None            # tables R8, V8, B8 des 4 096 texels (numpy), refaites après un LOAD_TEX
@@ -728,6 +741,8 @@ class Moteur:
             self.near = 1
             self.cache = [CACHE_INVALIDE] * 256
             self.acces.update({'vtx': 0, 'vtx_court': 0})
+        if self.ligne_v:                # étape 10 : lignes tracées et lignes rejetées de LINE_V (estimation du temps)
+            self.acces.update({'lv': 0, 'lv_court': 0})
         if self.tex:                    # étape 9 : W = H = 8 au reset, la mémoire de texture est gardée (R33)
             self.tex_w = self.tex_h = 8
             self.tex_bloc = 0           # SET_TEX (v2) : 1er bloc de 512 texels de la texture
@@ -863,6 +878,8 @@ class Moteur:
             self._vertex(p, _s16(a[0]), _s16(a[1]), _s16(a[2]), a[3] & 0xFFFF)
         elif code == C_TRI:
             self._tri_cache(p, (a[0] >> 8) & 0xFF, a[0] & 0xFF)
+        elif code == C_LINE_V:          # seulement avec ligne_v=True (voir execute)
+            self._line_v(p, (a[0] >> 8) & 0xFF, a[0] & 0xFF)
         elif code == C_LOAD_TEX:        # seulement avec tex=True (voir execute)
             self._load_tex(p, ((a[0] & 0x3F) << 16) | a[1])
         elif code == C_TRI_TEX:
@@ -1044,6 +1061,21 @@ class Moteur:
             self.acces['tri_court'] += 1
             return
         self._tri_v([(en[0], en[1], en[2], en[3]) + (self.uv[k] if tex else ()) for en, k in zip(e, (i0, i1, i2))], tex=tex)
+
+    def _line_v(self, i0, i1, i2):
+        """LINE_V (rapport 04 §2) : la ligne i0 → i1 de la couleur de i0 ; si i2 ≠ i1, puis i1 → i2 de la couleur de i1. Une ligne dont l'un
+        des deux sommets n'est pas FLAG_OK (jamais écrit, derrière la caméra, hors format) n'est pas tracée : GFX_REJ + 1. Le trait est
+        celui de LINE (_line) entre les pixels qui contiennent les sommets : xs >> 4, ys >> 4 (décalage arithmétique de la valeur S12.4).
+        Aucun test Z, aucune transparence, aucun tramage : SET_STATE est ignoré (comme LINE)."""
+        segments = [(i0, i1)] if i2 == i1 else [(i0, i1), (i1, i2)]
+        for a, b in segments:
+            ea, eb = self.cache[a], self.cache[b]
+            if ea[4] != FLAG_OK or eb[4] != FLAG_OK:
+                self.compteurs['rej'] += 1
+                self.acces['lv_court'] += 1
+                continue
+            self.acces['lv'] += 1
+            self._line(ea[0] >> 4, ea[1] >> 4, eb[0] >> 4, eb[1] >> 4, ea[3])
 
     def _tri_v(self, v, tex=False):
         """Un triangle de trois sommets (x, y S12.4 ; z 16 bits ; c RGB565 ; si tex : u, v 16 bits) : rejets D = 0 et face arrière (§11.2),
@@ -1464,7 +1496,7 @@ def _set_target(sel, surf):
 
 
 def liste_aleatoire(rng, n, surfaces, avec_swap=True, avec_vbl=True, avec_3d=True, avec_inconnus=True, extremes=0.04,
-                    codes_3d=CODES_3D, tex=False, avec_tex=False, transp=False):
+                    codes_3d=CODES_3D, tex=False, avec_tex=False, transp=False, ligne_v=False):
     """Liste aléatoire de commandes 2D (mots de 16 bits) pour comparer le RTL au modèle : n commandes COMPLÈTES (+ des SET_TARGET
     d'accompagnement), toutes les commandes 2D, des coordonnées en partie hors cible (jusqu'à ±32 768), des w et h négatifs ou nuls,
     des BLIT recouvrants (même surface en source et en cible), de la transparence, des codes inconnus et des codes 3D sautés.
@@ -1480,8 +1512,14 @@ def liste_aleatoire(rng, n, surfaces, avec_swap=True, avec_vbl=True, avec_3d=Tru
     LOAD_TEX (adresse = une surface de la liste, W et H quelconques) et des TRI_TEX (sommets près de la cible) sont tirés en plus, et les
     SET_STATE ont 5 bits (tramage). Avec tex = avec_tex = False (défaut) la suite de nombres tirés est celle de l'étape 8.
     Étape 9e : transp = True : les SET_STATE ont 6 bits (bit 5 = transparence) et les BLIT ont p[1] au hasard (p ∈ 0-3) ; avec transp = False
-    (défaut) la suite de nombres tirés est celle de l'étape 9a-9b."""
+    (défaut) la suite de nombres tirés est celle de l'étape 9a-9b.
+    Étape 10 : ligne_v = True : 0x1F n'est plus tiré comme code INCONNU (il est connu) ; la liste commence par une scène (SET_VIEW centré sur la
+    cible, SET_MATRIX presque identité avec une translation en z parfois derrière la caméra, VERTEX 0-7 autour de la cible, quelquefois très
+    loin) et 20 % des commandes sont des LINE_V sur les numéros 0-7 (quelquefois un numéro quelconque, i2 = i1 une fois sur trois), ou (15 %
+    d'entre elles) une nouvelle scène. Avec ligne_v = False (défaut) aucun nombre de plus n'est tiré : la suite est celle de l'étape 9."""
     tex = tex or avec_tex
+    if ligne_v and not avec_3d:
+        ligne_v = False
     words = []
     cible = source = None
 
@@ -1525,7 +1563,34 @@ def liste_aleatoire(rng, n, surfaces, avec_swap=True, avec_vbl=True, avec_3d=Tru
     words.extend(_set_target(1, (rng.choice(surfaces)[0], rng.randrange(1, 9) * 2, rng.randrange(1, 9))))   # W, H du plan Z : ignorés
     words.extend([_hdr(0x06), couleur()])
     nc = 0
+
+    def scene_lv():
+        """Étape 10 : SET_VIEW centré sur la cible, SET_MATRIX presque identité (translation en z : parfois derrière la caméra), VERTEX 0-7."""
+        _, W, H = cible
+        words.extend(set_view_mots(W * 8 + rng.randrange(-40, 41), H * 8 + rng.randrange(-40, 41), rng.choice((64, 128, 256, 256, 512)), 256, rng.choice((1, 1, 20))))
+        words.extend(set_matrix_mots([16384 + rng.randrange(-900, 900), rng.randrange(-3000, 3000), rng.randrange(-3000, 3000),
+                                      rng.randrange(-3000, 3000), 16384 + rng.randrange(-900, 900), rng.randrange(-3000, 3000),
+                                      rng.randrange(-3000, 3000), rng.randrange(-3000, 3000), 16384 + rng.randrange(-900, 900)],
+                                     (rng.randrange(-20, 21), rng.randrange(-20, 21), rng.choice((rng.randrange(150, 500), rng.randrange(150, 500), rng.randrange(-100, 80))))))
+        lim = max(W, H) // 2 + 2
+        for k in range(8):
+            far = rng.random() < 0.1
+            words.extend(vertex_mots(k, rng.randrange(-30000, 30000) if far else rng.randrange(-lim, lim + 1), rng.randrange(-lim, lim + 1),
+                                     rng.randrange(-30, 60), couleur()))
+
+    if ligne_v:
+        scene_lv()
     while nc < n:
+        if ligne_v and rng.random() < 0.2:                     # étape 10 : des LINE_V (et de temps en temps une nouvelle scène de sommets)
+            nc += 1
+            if rng.random() < 0.15:
+                scene_lv()
+            else:
+                def idx():
+                    return rng.randrange(8) if rng.random() < 0.9 else rng.randrange(256)
+                i0, i1 = idx(), idx()
+                words.extend(line_v_mots(i0, i1, i1 if rng.random() < 0.33 else idx()))
+            continue
         r = rng.random()
         nc += 1
         _, W, H = cible
@@ -1575,9 +1640,9 @@ def liste_aleatoire(rng, n, surfaces, avec_swap=True, avec_vbl=True, avec_3d=Tru
             words.append(_hdr(C_NOP, rng.randrange(256)))
         elif r < 0.95:
             if avec_inconnus:
-                code = rng.choice([c for c in range(0x0A, 0x10)] + [c for c in range(0x17 if tex else 0x15, 0x100)])
-                if tex and code in (C_SET_TEXT, C_GLYPH, C_CALL, C_VERTEX_TEX, C_TRI3_TEX, C_SET_TEX):
-                    code += 0x20                            # codes connus de la version 2 (rapport 18)
+                code = rng.choice([c for c in range(0x0A, 0x10)] + [c for c in range(0x17 if ligne_v or tex else 0x15, 0x100) if not (ligne_v and c == C_LINE_V)])
+                if tex and code in (C_SET_TEXT, C_GLYPH, C_CALL, C_VERTEX_TEX, C_TRI3_TEX, C_SET_TEX, C_LINE_V):
+                    code += 0x20                            # codes connus de la version 2 (rapport 18) et LINE_V (0x1F, connu de la carte qui a LINE_V)
                 words.append(_hdr(code, rng.randrange(256)))
         else:
             if avec_tex and rng.random() < 0.5:                # étape 9b : LOAD_TEX ou TRI_TEX
@@ -1810,6 +1875,11 @@ def vertex_mots(n, x, y, z, c):
 def tri_mots(i0, i1, i2):
     """TRI (2 mots) : en-tête avec p = i0, puis {i1, i2}."""
     return [_hdr(C_TRI, i0), ((i1 & 0xFF) << 8) | (i2 & 0xFF)]
+
+
+def line_v_mots(i0, i1, i2):
+    """LINE_V (2 mots, rapport 04 §2) : en-tête avec p = i0, puis {i1, i2}. Trace i0 → i1 (couleur de i0), puis i1 → i2 (couleur de i1) si i2 ≠ i1."""
+    return [_hdr(C_LINE_V, i0), ((i1 & 0xFF) << 8) | (i2 & 0xFF)]
 
 
 def rot_flottant(rx=0.0, ry=0.0, rz=0.0, echelle=1.0):

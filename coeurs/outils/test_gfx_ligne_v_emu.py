@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Rapport 04 §2 (Irchystem) : la commande LINE_V (0x1F, 2 mots) dans le modèle (outils/gfx_model.py, Moteur(ligne_v=True)), dans la carte émulée
-(outils/gfx_card.py, GfxCard(etape=10)) et dans le cœur en C (outils/im1rapide.py, GfxCardRapide).
+"""Rapport 04 §2 (Irchystem) : la commande LINE_V (0x1F, 2 mots) dans le modèle (outils/gfx_model.py, Moteur(ligne_v=True)) et dans la carte émulée
+(outils/gfx_card.py, GfxCard(etape=10) et, ici, la VERSION 2 de la carte : GfxCard(etape=12)). Copie de outils/test_gfx_ligne_v_emu.py d'IM-1-irchystem
+pour la copie « v2 + LINE_V » (build/v2_lignev/lignev) : (a) à (e) comme là-bas, sauf le cœur en C (im1rapide n'existe pas dans IM-1-gfx) ; (f) ajouté.
 
   (a) sans ligne_v rien ne change : 0x1F reste un code INCONNU (cerr + 1, en-tête seul sauté, le 2e mot est lu comme une commande), les clés de
       `compteurs` et `acces` sont celles d'avant, les listes aléatoires par défaut sont celles d'avant (empreintes) ;
@@ -9,13 +10,14 @@
       la position xs >> 4 (décalage arithmétique : valeurs négatives et impaires), SET_STATE ignoré (aucune lecture, rien d'écrit hors de la cible),
       commande coupée en deux envois, indices 0 et 255 ;
   (c) des listes aléatoires (gfx_model.liste_aleatoire(ligne_v=True)) : le modèle = le modèle de l'étape 9 alimenté par des LINE que le TEST
-      calcule d'après le cache (même SDRAM, mêmes compteurs) ; la carte (étape 10) = le modèle ; la carte rapide = la carte de référence (SDRAM,
-      GFX_PIX, GFX_REJ, GFX_CERR, temps du moteur) ;
+      calcule d'après le cache (même SDRAM, mêmes compteurs) ;
   (d) la carte : GFX_ID inchangé (0x6F01), GFX_STAT[12] = 1 (0x1000) à partir de l'étape 10 et 0 avant, les autres bits inchangés ; le bit 11 (late_flag de la
       vraie carte, jamais à 1 dans l'émulateur) n'est PAS touché par l'annonce ni par LINE_V ; LINE_V par la FIFO,
       GFX_REJ / GFX_PIX / GFX_CERR, l'estimation du temps, le reset du bus (le cache redevient invalide), une carte de l'étape 9 saute 0x1F ;
-      GFX_STAT[12] lu par un programme sur le cœur de référence ET sur le cœur en C ;
-  (e) mutants du modèle : chacun doit être vu par (b) ou (c).
+  (e) mutants du modèle : chacun doit être vu par (b) ou (c) ;
+  (f) la version 2 (étape 12) : GFX_STAT[12] = 1 et GFX_CAPS = 2 ; GfxCard(etape=12, ligne_v=False) = la v2 telle quelle (bit 12 = 0, 0x1F inconnu) ;
+      LINE_V par la FIFO = Moteur(v2=True, ligne_v=True) ; LINE_V dans une liste de CALL (et liste coupée au milieu d'une LINE_V) ; temps (LINE_V = LINE + 3
+      cycles du cœur, mesuré sur le RTL v2 + LINE_V) ; reset du bus ; listes aléatoires ; GFX_STAT et GFX_CAPS lus par un programme (im1emu).
 Lancer : python3 outils/test_gfx_ligne_v_emu.py      (dernière ligne : « ECHECS : 0 »)
 Il faut numpy (PATH du venv).
 """
@@ -322,12 +324,15 @@ def test_inchange():
     CLES = {5: ({'cerr', 'pix'}, {'rafales', 'mots', 'pas'}),
             6: ({'cerr', 'pix', 'rej'}, {'rafales', 'mots', 'pas', 'tri', 'tri_court', 'boite'}),
             7: ({'cerr', 'pix', 'rej'}, {'rafales', 'mots', 'pas', 'tri', 'tri_court', 'boite', 'vtx', 'vtx_court'}),
-            9: ({'cerr', 'pix', 'rej'}, {'rafales', 'mots', 'pas', 'tri', 'tri_court', 'boite', 'vtx', 'vtx_court', 'tex', 'tri_tex', 'trav'})}
-    for etape, kw in ((5, {}), (6, dict(tri_2d=True)), (7, dict(geo=True)), (9, dict(geo=True, tex=True, transp=True))):
+            9: ({'cerr', 'pix', 'rej'}, {'rafales', 'mots', 'pas', 'tri', 'tri_court', 'boite', 'vtx', 'vtx_court', 'tex', 'tri_tex', 'trav'}),
+            12: ({'cerr', 'pix', 'rej'}, {'rafales', 'mots', 'pas', 'tri', 'tri_court', 'boite', 'vtx', 'vtx_court', 'tex', 'tri_tex', 'trav', 'glyph', 'liste', 'v2_acces',
+                                          'v2_lignes', 'v2_pixels'})}
+    # copie v2 : Moteur(geo, tex, transp) est la version 2 (v2=None → geo and tex and transp) : l'étape 9 se demande par v2=False
+    for etape, kw in ((5, {}), (6, dict(tri_2d=True)), (7, dict(geo=True)), (9, dict(geo=True, tex=True, transp=True, v2=False)), (12, dict(geo=True, tex=True, transp=True))):
         m = gm.Moteur(arr, **kw)
         c, a = CLES[etape]
         check(f'(a) Moteur de l\'étape {etape} sans ligne_v : mêmes clés de compteurs et d\'acces qu\'avant (aucune clé « lv »)', set(m.compteurs) == c and set(m.acces) == a and not m.ligne_v)
-    m = gm.Moteur(arr, geo=True, tex=True, transp=True)
+    m = gm.Moteur(arr, geo=True, tex=True, transp=True, v2=False)
     check('(a) sans ligne_v : 0x1F absent de la table des longueurs (LONGUEURS, LONGUEURS_TEX inchangées)', 0x1F not in m.longueurs and 0x1F not in gm.LONGUEURS and 0x1F not in gm.LONGUEURS_TEX
           and gm.LONGUEURS_LV[0x1F] == 2 and {k: v for k, v in gm.LONGUEURS_LV.items() if k != 0x1F} == gm.LONGUEURS_TEX)
     m.execute(cadre() + [H(0x1F, 3), 0x0000])
@@ -335,16 +340,26 @@ def test_inchange():
     check('(a) sans ligne_v : [0x1F03, 0x0000] = un code inconnu (cerr + 1, en-tête seul sauté), puis le 2e mot est lu comme un NOP', c0 == 1)
     m.execute([H(0x1F, 3), 0x1800])
     check('(a) sans ligne_v : [0x1F03, 0x1800] = deux codes inconnus (le 2e mot est lu comme une commande : c\'est le piège du rapport 04 §2)', m.compteurs['cerr'] == c0 + 2)
-    m2 = gm.Moteur(arr, geo=True, tex=True, transp=True, ligne_v=True)
+    m2 = gm.Moteur(arr, geo=True, tex=True, transp=True, ligne_v=True, v2=False)
     check('(a) avec ligne_v : clés = celles de l\'étape 9 + lv, lv_court ; ligne_v impose geo', set(m2.acces) == CLES[9][1] | {'lv', 'lv_court'} and m2.geo and m2.tri_2d and m2.longueurs[0x1F] == 2)
+    # la version 2 (copie v2) : sans ligne_v, 0x1F inconnu, longueurs = LONGUEURS_V2 ; avec : + 0x1F (2 mots) et les clés lv, lv_court
+    m4 = gm.Moteur(arr, geo=True, tex=True, transp=True)
+    m4.execute(cadre() + [H(0x1F, 3), 0x0000])
+    check('(a) version 2 sans ligne_v : longueurs = LONGUEURS_V2 (0x1F absent) ; [0x1F03, 0x0000] = un code inconnu (cerr + 1) puis un NOP',
+          m4.v2 and m4.longueurs == gm.LONGUEURS_V2 and 0x1F not in gm.LONGUEURS_V2 and m4.compteurs['cerr'] == 1 and 'lv' not in m4.acces)
+    m5 = gm.Moteur(arr, geo=True, tex=True, transp=True, ligne_v=True)
+    check('(a) version 2 avec ligne_v : longueurs = LONGUEURS_V2 + 0x1F (2 mots), clés = celles de la v2 + lv, lv_court',
+          m5.v2 and m5.longueurs == {**gm.LONGUEURS_V2, 0x1F: 2} and set(m5.acces) == CLES[12][1] | {'lv', 'lv_court'})
     m3 = gm.Moteur(arr, ligne_v=True)
     check('(a) ligne_v seul : geo implicite (VERTEX, SET_VIEW connus), pas de texture (0x15, 0x16 restent inconnus)', m3.geo and 0x15 not in m3.longueurs and 0x16 not in m3.longueurs)
 
-    # les listes aléatoires par défaut : les mêmes suites qu'avant la 10e étape (empreintes calculées avec la version précédente de gfx_model.py)
+    # les listes aléatoires par défaut : les mêmes suites qu'avant LINE_V (empreintes calculées avec le gfx_model.py de la version 2 telle quelle ; avec tex, elles ne
+    # sont plus celles de l'étape 9 : la v2 décale ses codes de + 0x20). Avec tex, 0x1F tiré comme code inconnu devient 0x3F (la carte v2 + LINE_V connaît 0x1F) :
+    # 20 mots sur 300 graines × 3 réglages × 200 commandes, aucun pour la graine 3 (vérifié contre la copie de la v2 en écrivant ce test)
     surf = [(0, 64, 48), (0x4000, 64, 48), (0x8000, 32, 32)]
     emp = lambda w: hashlib.sha256(repr(w).encode()).hexdigest()[:16]
-    for kw, h in ((dict(), '372a4941d0ad85e2'), (dict(tex=True), '552b474de7698a9c'), (dict(avec_tex=True), 'ca93cf1fd21bc016'),
-                  (dict(transp=True, tex=True), '11f19d433215e983'), (dict(extremes=0.0, avec_swap=False), '23e3d5cd781c8ed7')):
+    for kw, h in ((dict(), '372a4941d0ad85e2'), (dict(tex=True), '7c3b644d11495650'), (dict(avec_tex=True), 'bf29f34b10c066d3'),
+                  (dict(transp=True, tex=True), '77e2e6f2ca3ef029'), (dict(extremes=0.0, avec_swap=False), '23e3d5cd781c8ed7')):
         w = gm.liste_aleatoire(random.Random(3), 300, surf, **kw)
         check(f'(a) liste_aleatoire(graine 3, 300 commandes, {kw}) : la suite d\'avant (empreinte {h})', emp(w) == h, emp(w))
     w = gm.liste_aleatoire(random.Random(3), 300, surf, ligne_v=True)
@@ -367,8 +382,10 @@ def test_inchange():
             if n is None:
                 inconnus.add(c)
             i += n or 1
-    check('(a) liste_aleatoire(ligne_v=True) : 0x17 est tiré comme code inconnu, 0x1F ne l\'est jamais (il est lu comme une LINE_V de 2 mots)',
-          0x17 in inconnus and 0x1F not in inconnus and all(c >= 0x0A for c in inconnus), str(sorted(inconnus)))
+    # copie v2 : avec_tex implique tex, et avec tex les codes de la version 2 (0x0A, 0x0B, 0x17, 0x18, 0x19, 0x1C) sont tirés décalés de + 0x20 (0x17 → 0x37)
+    check('(a) liste_aleatoire(ligne_v=True, avec_tex=True) : 0x1F n\'est jamais tiré comme code inconnu (il est lu comme une LINE_V de 2 mots), ni les codes de la v2 '
+          '(0x17 l\'est en 0x37)', 0x37 in inconnus and 0x1F not in inconnus and not inconnus & {0x0A, 0x0B, 0x17, 0x18, 0x19, 0x1C} and all(c >= 0x0C for c in inconnus),
+          str(sorted(inconnus)))
 
 
 # =====================================================================================================================
@@ -485,42 +502,134 @@ def px_(x, y):
 
 
 # =====================================================================================================================
-#  (d bis) la carte rapide (le C) et GFX_STAT[11] lu par un programme
+#  (f) la version 2 de la carte (étape 12) avec LINE_V, et sans (la v2 telle quelle)
 # =====================================================================================================================
-def test_rapide():
-    import im1rapide
-    from im1rapide import GfxCardRapide
-    # listes aléatoires : GfxCard (Python) = GfxCardRapide (C pour le tracé), étape 10
+def test_v2():
+    """(f) la version 2 de la carte (rapport 18, GfxCard(etape=12)) avec LINE_V, et la version 2 telle quelle (GfxCard(etape=12, ligne_v=False))."""
+    from gfx_card import R_CAPS, COST_LV_CMD_V2
+    # l'annonce : GFX_STAT[12] = 1 et GFX_CAPS = 2 ; sans LINE_V : bit 12 = 0, GFX_CAPS = 2 ; tous les autres bits identiques
+    ok = True
+    for t in (0, 1000, 500_000, 3_000_000, 40_000_000):
+        a, b = GfxCard(etape=12), GfxCard(etape=12, ligne_v=False)
+        a.now = b.now = t
+        sa, sb = a.reg_read(R_STAT), b.reg_read(R_STAT)
+        ok = ok and ((sa >> 12) & 1) == 1 and ((sb >> 12) & 1) == 0 and (sa & ~0x1000) == sb and a.reg_read(R_CAPS) == 2 and b.reg_read(R_CAPS) == 2 \
+            and a.reg_read(0) == b.reg_read(0) == 0x6F01 and not (sa >> 11) & 1
+    check('(f) étape 12 : GFX_STAT[12] = 1 avec LINE_V, 0 avec ligne_v=False (la v2 telle quelle) ; GFX_CAPS = 2 dans les deux cas ; GFX_ID = 0x6F01 ; les autres bits identiques',
+          ok and GfxCard(etape=12).ligne_v and not GfxCard(etape=12, ligne_v=False).ligne_v and GfxCard(etape=12).model.v2 and GfxCard(etape=12).model.ligne_v)
+    check('(f) longueurs : étape 12 = LONGUEURS_V2 + LINE_V (2 mots) ; ligne_v=False : LONGUEURS_V2 seule (0x1F inconnu)',
+          gfx_card.longueurs_etape(12) == {**gm.LONGUEURS_V2, 0x1F: 2} and gfx_card.longueurs_etape(12, False) == gm.LONGUEURS_V2
+          and gfx_card.longueurs_etape(10) == gm.LONGUEURS_LV and 0x1F not in gfx_card.longueurs_etape(9))
+
+    # LINE_V par la FIFO : SDRAM = le modèle version 2 (avec ligne_v), GFX_REJ, GFX_CERR ; sans LINE_V : 0x1F inconnu (comme le modèle v2 sans ligne_v)
+    prog = (st(0, 0, 640, 360) + sstate(0x0F) + SV(16 * 320, 16 * 180, 256, 256, 1) + SM(ID, [0, 0, 256]) + [H(2, 1), 0x0010, 0]
+            + VX(0, -200, -100, 0, ROUGE) + VX(1, 200, -100, 0, VERT) + VX(2, 200, 100, 0, BLEU) + VX(3, 0, 0, -1000, BLANC) + VX(4, -300, 170, 0, JAUNE)
+            + LV(0, 1, 2) + LV(2, 4, 0) + LV(0, 3, 1) + LV(4, 4, 4) + LV(1, 3, 3))
+    for lv in (True, False):
+        g = GfxCard(etape=12, ligne_v=lv)
+        mem = np.array(g.sdram_read(0, 1 << 22), dtype=np.uint16)          # la SDRAM de départ de la carte (pas des zéros)
+        push(g, prog)
+        g.settle()
+        g.now = g.eng_t + 100
+        mo = gm.Moteur(mem, geo=True, tex=True, transp=True, v2=True, ligne_v=lv)
+        mo.execute(prog)
+        same = (np.array(g.sdram_read(0, 1 << 22), dtype=np.uint16) == mem).all()
+        rej, cerr = g.reg_read(R_REJ), g.reg_read(R_CERR)
+        if lv:
+            check('(f) GfxCard(etape=12) : 5 LINE_V par la FIFO : SDRAM = gfx_model.Moteur(v2=True, ligne_v=True), GFX_REJ = 3, GFX_CERR = 0',
+                  same and rej == 3 and cerr == 0 and mo.acces['lv'] > 0, f'rej {rej} cerr {cerr}')
+        else:
+            check('(f) GfxCard(etape=12, ligne_v=False) : 0x1F est un code inconnu (en-tête seul sauté) : même SDRAM que Moteur(v2=True) sans ligne_v, GFX_CERR > 0, aucune clé « lv »',
+                  same and cerr > 0 and cerr == mo.compteurs['cerr'] and 'lv' not in mo.acces and 'lv' not in g.model.acces, f'rej {rej} cerr {cerr}')
+
+    # LINE_V dans une liste de CALL (R50) : exécutée comme par la FIFO ; liste coupée au milieu d'une LINE_V : le 2e mot vient de la FIFO
+    LI = 0x020000
+    tete = st(0, 0, 64, 48) + SV(16 * 32, 16 * 24, 256, 256, 1) + SM(ID, [0, 0, 256]) + VX(0, -10, 5, 0, ROUGE) + VX(1, 10, 5, 0, VERT) + VX(2, 10, -5, 0, BLEU) \
+        + VX(3, 0, 0, -1000, BLANC)
+    liste = LV(0, 1, 2) + [H(3), 1, 1, 2, 2, JAUNE] + LV(3, 0, 0) + LV(2, 0, 0)
+    imgs = []
+    for mode in ('fifo', 'liste', 'coupee'):
+        g = GfxCard(etape=12)
+        if mode == 'fifo':
+            push(g, tete + liste)
+        elif mode == 'liste':
+            for k, w in enumerate(liste):
+                g.sdram_set(LI + k, w)
+            push(g, tete + gm.call_mots(LI, len(liste)))
+        else:                                           # la liste s'arrête après l'en-tête de la dernière LINE_V : son 2e mot vient de la FIFO
+            for k, w in enumerate(liste[:-1]):
+                g.sdram_set(LI + k, w)
+            push(g, tete + gm.call_mots(LI, len(liste) - 1) + liste[-1:])
+        g.settle()
+        g.now = g.eng_t + 100
+        imgs.append((np.array(g.sdram_read(0, 64 * 48), dtype=np.uint16), g.reg_read(R_REJ), g.reg_read(R_CERR), g.model.acces['lv'], g.model.acces['lv_court']))
+    i0 = imgs[0]
+    check('(f) 3 LINE_V et un FILL_RECT dans une liste de CALL : même image, GFX_REJ (1), GFX_CERR (0) et lignes (3 tracées : 0 → 1, 1 → 2, 2 → 0 ; 1 rejetée : 3 → 0) que par la FIFO',
+          (imgs[1][0] == i0[0]).all() and imgs[1][1:] == i0[1:] and i0[1:] == (1, 0, 3, 1) and int((i0[0] != 0).sum()) > 40, str([x[1:] for x in imgs]))
+    check('(f) liste coupée entre l\'en-tête et le 2e mot d\'une LINE_V : le 2e mot vient de la FIFO, même image', (imgs[2][0] == i0[0]).all() and imgs[2][1:] == i0[1:],
+          str(imgs[2][1:]))
+
+    # temps : à l'étape 12, une LINE_V coûte 3 cycles du cœur de plus que la LINE équivalente (mesuré sur le RTL v2 + LINE_V : 255 contre 252) ; 4 avant la v2
+    def duree(words, etape, lv=None):
+        gg = GfxCard(etape=etape, ligne_v=lv)
+        tt = push(gg, st(0, 0, 640, 360) + SV(16 * 320, 16 * 180, 256, 256, 1) + SM(ID, [0, 0, 256]) + VX(0, -200, -100, 0, ROUGE) + VX(1, 200, -100, 0, VERT)
+                  + VX(2, 0, 0, -1000, BLEU), 1000, 3)
+        gg.settle()
+        t0 = max(gg.eng_t, tt) + 5
+        push(gg, words, t0, 0)
+        return gg.settle() - t0
+    a, b = px_(-200, -100), px_(200, -100)
+    ligne = [H(4), a[0], a[1], b[0], b[1], ROUGE]
+    ecarts = {e: (duree(LV(0, 1, 1), e) - duree(ligne, e)) * CORE_PER_CPU for e in (10, 12)}
+    d12 = duree(LV(0, 1, 1), 12)
+    pas1 = len(trait(*a, *b))
+    exp12 = (COST_CMD + 2 + COST_LV_CMD_V2 + pas1 * (COST_LINE_STEP + COST_LINE_WRITE) + COST_LV_LINE) / CORE_PER_CPU
+    check(f'(f) temps : LINE_V − LINE = {ecarts[12]:.0f} cycles du cœur à l\'étape 12 (RTL : + 3), {ecarts[10]:.0f} à l\'étape 10 (RTL : + 4) ; '
+          f'LINE_V d\'une ligne de 401 pixels à l\'étape 12 : {exp12:.1f} cycles CPU, mesuré {d12:.1f}',
+          abs(ecarts[12] - 3) < 1e-6 and abs(ecarts[10] - 4) < 1e-6 and abs(d12 - exp12) < 1e-6, str(ecarts))
+
+    # reset du bus à l'étape 12 : cache invalide
+    g = GfxCard(etape=12)
+    push(g, st(0, 0, 64, 48) + SV(16 * 32, 16 * 24, 256, 256, 1) + SM(ID, [0, 0, 256]) + VX(0, -5, 0, 0, ROUGE) + VX(1, 5, 0, 0, VERT) + LV(0, 1, 1))
+    g.settle()
+    g.now = g.eng_t + 10
+    p1 = g.model.compteurs['pix']
+    g.reset(g.now)
+    push(g, st(0, 0, 64, 48) + LV(0, 1, 1), g.now + 10)
+    g.settle()
+    g.now = g.eng_t + 10
+    check('(f) étape 12, après un reset du bus : cache invalide : LINE_V rejetée (GFX_REJ = 1) ; avant : 11 pixels', p1 == 11 and g.reg_read(R_REJ) == 1 and g.model.compteurs['pix'] == 0)
+
+    # listes aléatoires par la FIFO : la carte de l'étape 12 = le modèle version 2 avec LINE_V (découpage des commandes par longueurs_etape(12))
     mauvais = []
     nlv = 0
-    for s in range(30):
-        rng = random.Random(7000 + s)
+    for s in range(20):
+        rng = random.Random(9100 + s)
         mots = gm.liste_aleatoire(rng, rng.randrange(20, 80), [(0, 64, 48), (0x1000, 64, 48), (0x4000, 80, 60), (0x8000, 128, 32)], avec_swap=False, avec_vbl=False,
-                                  ligne_v=True, extremes=0.03 if s % 5 == 0 else 0.0, transp=True)
-        a, b = GfxCard(etape=10), GfxCardRapide(etape=10)
+                                  ligne_v=True, extremes=0.03 if s % 5 == 0 else 0.0, transp=True, tex=True)
+        g = GfxCard(etape=12)
+        mem = np.array(g.sdram_read(0, 1 << 22), dtype=np.uint16)          # la SDRAM de départ de la carte
         t = 1000
-        for i in range(0, len(mots), 300):
-            for w in mots[i:i + 300]:
-                for c in (a, b):
-                    c.arrive = t
-                    c.cmd_push(w)
-                t += rng.choice((1, 3, 40))
-            a.settle()
-            b.settle()
-        ma = np.array(a.sdram_read(0, 1 << 22), dtype=np.uint16)
-        mb = np.array(b.sdram_read(0, 1 << 22), dtype=np.uint16)
-        nlv += a.model.acces['lv'] + a.model.acces['lv_court']
-        ok = ((ma == mb).all() and a.model.compteurs == b.model.compteurs and a.model.acces == b.model.acces and a.eng_t == b.eng_t and a.cur_end == b.cur_end
-              and a.pix == b.pix and a.rej == b.rej and a.cerr == b.cerr and a._pixfrac == b._pixfrac)
+        for w in mots:
+            g.arrive = t
+            g.cmd_push(w)
+            t += rng.choice((1, 3, 40))
+            if len(g.cmds) > 900:
+                g.settle()
+        g.settle()
+        mo = gm.Moteur(mem, geo=True, tex=True, transp=True, v2=True, ligne_v=True)
+        mo.execute(mots)
+        nlv += mo.acces['lv'] + mo.acces['lv_court']
+        ok = (np.array(g.sdram_read(0, 1 << 22), dtype=np.uint16) == mem).all() and g.model.compteurs == mo.compteurs and g.model.acces == mo.acces
         if not ok:
-            mauvais.append((s, a.model.compteurs, b.model.compteurs, a.eng_t, b.eng_t))
-    check(f'(d) 30 listes aléatoires (étape 10, {nlv} lignes de LINE_V) : GfxCard (Python) et GfxCardRapide (C) : SDRAM, compteurs, acces, GFX_PIX, GFX_REJ, GFX_CERR, temps identiques',
-          not mauvais and nlv > 200, str(mauvais[:2])[:500])
+            mauvais.append((s, g.model.compteurs, mo.compteurs))
+    check(f'(f) 20 listes aléatoires (codes v2 décalés, LINE_V : {nlv} lignes) envoyées à GfxCard(etape=12) : SDRAM, compteurs et accès = Moteur(v2=True, ligne_v=True)',
+          not mauvais and nlv > 100, str(mauvais[:2])[:400])
 
-    # GFX_STAT[11] lu par un programme : cœur de référence (im1emu.IM1) et cœur en C (IM1Rapide)
+    # GFX_ID, GFX_STAT et GFX_CAPS lus par un programme sur le cœur de référence (im1emu.IM1)
     import mkimx
     from im1emu import IM1
-    src = os.path.join(ROOT, 'build', 'emu', 'lv_stat.asm')
+    src = os.path.join(ROOT, 'build', 'emu', 'lv_stat_v2.asm')
     os.makedirs(os.path.dirname(src), exist_ok=True)
     open(src, 'w').write(""".org 0x1100
         LI   R5, 0xF0A0
@@ -529,30 +638,31 @@ def test_rapide():
         SW   R1, 0(R3)
         LW   R1, 1(R5)          ; GFX_STAT
         SW   R1, 1(R3)
-        LW   R1, 1(R5)
+        LI   R5, 0xF0B4
+        LW   R1, 0(R5)          ; GFX_CAPS
         SW   R1, 2(R3)
         HALT
 """)
     data, org, _ = mkimx.build(src)
     words = [int.from_bytes(data[i:i + 2], 'big') for i in range(2, len(data), 2)]
-    ok = True
     vus = []
-    for etape in (9, 10):
-        res = []
-        for cls in (IM1, im1rapide.IM1Rapide):
-            c = cls()
-            c.gfx = gfx_card.GfxCard(etape=etape) if cls is IM1 else GfxCardRapide(etape=etape)
-            for i, w in enumerate(words):
-                c.mem[org + i] = w
-            c.pc = org
-            try:
-                c.run(2000) if cls is not IM1 else [c.step() for _ in range(200)]
-            except Exception:
-                pass
-            res.append((c.mem[0x2000], c.mem[0x2001], c.mem[0x2002]))
-        ok = ok and res[0] == res[1] and res[0][0] == 0x6F01 and ((res[0][1] >> 12) & 1) == int(etape >= 10) and ((res[0][2] >> 12) & 1) == int(etape >= 10) and not (res[0][1] >> 11) & 1 and not (res[0][2] >> 11) & 1
-        vus.append(res)
-    check('(d) un programme qui lit GFX_ID et GFX_STAT : cœur de référence et cœur en C lisent la même chose ; GFX_ID = 0x6F01 ; bit 12 = 0 (étape 9) puis 1 (étape 10), bit 11 toujours 0', ok, str(vus))
+    ok = True
+    for etape, lv, bit, caps in ((9, None, 0, 0), (10, None, 1, 0), (12, None, 1, 2), (12, False, 0, 2)):
+        c = IM1()
+        c.gfx = GfxCard(etape=etape, ligne_v=lv)
+        for i, w in enumerate(words):
+            c.mem[org + i] = w
+        c.pc = org
+        try:
+            for _ in range(200):
+                c.step()
+        except Exception:
+            pass
+        r = (c.mem[0x2000], c.mem[0x2001], c.mem[0x2002])
+        vus.append(r)
+        ok = ok and r[0] == 0x6F01 and ((r[1] >> 12) & 1) == bit and r[2] == caps
+    check('(f) un programme lit GFX_ID, GFX_STAT et GFX_CAPS : étape 9 : bit 12 = 0, CAPS = 0 ; étape 10 : 1, 0 ; étape 12 : 1, 2 ; étape 12 sans LINE_V : 0, 2',
+          ok, str([tuple(hex(x) for x in r) for r in vus]))
 
 
 # =====================================================================================================================
@@ -741,7 +851,7 @@ if __name__ == '__main__':
     check('(b)(c) le modèle gfx_model.Moteur : tous les contrôles', suite(gm.Moteur) == 0)
     test_inchange()
     test_carte()
-    test_rapide()
+    test_v2()
     test_mutants()
     print(f'durée {time.time() - T0:.1f} s')
     print('ECHECS :', fails)

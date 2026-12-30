@@ -9,6 +9,8 @@
 //  Sortie : <dossier>/pops.txt : une ligne par en-tête de commande pris dans la FIFO (« cycle en-tête »), puis « fin cycle » quand le moteur
 //  est au repos ; à la fin : zone de SDRAM = attendu (gfx_model.Moteur(ligne_v=True)), GFX_PIX, rejets (tri_rej + geo_rej), cerr.
 //  Compilation et lancement : lvcyc.py.
+//  Version 2 de la carte (rapport 18) : tri_rdy, tx_sl, lt_l branchés comme dans gfx/gfx_ref.v ; st = SET_STATE complet (16 bits) ; la police de
+//  GLYPH (font_ref.hex) est lue dans le dossier courant (lancer depuis la racine du dépôt).
 // =============================================================================
 `timescale 1ns/1ps
 `ifndef LV_TCORE
@@ -26,6 +28,7 @@ module tb_lvcyc;
     wire [21:0] o_tb, o_zb; wire [15:0] o_tw, o_th;
     wire geo_rej, tw_we, tri_go, tri_busy, tri_tx; wire [4:0] tw_i; wire [15:0] tw_d; wire [1:0] tri_pix;
     wire [1:0] tx_wl, tx_hl; wire lt_start, lt_pd, lt_v;
+    wire tri_rdy, lt_l; wire [3:0] tx_sl;                                // version 2 (rapport 18)
     wire swap_wr; wire [5:0] swap_h; wire [15:0] swap_l;
     wire m_req, m_we; wire [20:0] m_addr; wire [8:0] m_len; wire [31:0] m_wdata; wire [1:0] m_wmask;
     wire t_req, t_we; wire [20:0] t_addr; wire [8:0] t_len; wire [31:0] t_wdata; wire [1:0] t_wmask; wire t_rej;
@@ -35,15 +38,15 @@ module tb_lvcyc;
         .clk(clk), .rst_n(rst_n), .cmd_we(cmd_we), .cmd_d(cmd_d), .cmd_lost(cmd_lost), .cmd_unknown(cmd_unknown),
         .free(free), .busy(busy), .empty(empty), .rd_pix(rd_pix), .pix_cnt(pix_cnt),
         .st_state(st_state), .st_key(st_key), .o_tb(o_tb), .o_zb(o_zb), .o_tw(o_tw), .o_th(o_th),
-        .tw_we(tw_we), .tw_i(tw_i), .tw_d(tw_d), .tri_tx(tri_tx), .tri_go(tri_go), .tri_busy(tri_busy), .geo_rej(geo_rej), .pix_add(tri_pix),
-        .tx_wl(tx_wl), .tx_hl(tx_hl), .lt_start(lt_start), .lt_pd(lt_pd), .lt_v(lt_v),
+        .tw_we(tw_we), .tw_i(tw_i), .tw_d(tw_d), .tri_tx(tri_tx), .tri_go(tri_go), .tri_busy(tri_busy), .tri_rdy(tri_rdy), .geo_rej(geo_rej), .pix_add(tri_pix),
+        .tx_wl(tx_wl), .tx_hl(tx_hl), .tx_sl(tx_sl), .lt_start(lt_start), .lt_pd(lt_pd), .lt_v(lt_v), .lt_l(lt_l),
         .swap_wr(swap_wr), .swap_h(swap_h), .swap_l(swap_l), .swap_pend(1'b0), .vb_new(1'b0),
         .req(m_req), .we(m_we), .addr(m_addr), .len(m_len), .ack(sd_ack[2] & ~tri_busy), .wreq(sd_wreq[2] & ~tri_busy),
         .wdata(m_wdata), .wmask(m_wmask), .rvalid(sd_rv[2] & ~tri_busy), .rdata(sd_rdata));
     im1gfx_tri #(.BURST_MAX(64)) u_tri (
-        .clk(clk), .rst_n(rst_n), .tw_we(tw_we), .tw_i(tw_i), .tw_d(tw_d), .tx(tri_tx), .go(tri_go), .busy(tri_busy),
-        .st(st_state[5:0]), .tb(o_tb), .zb(o_zb), .tW(o_tw), .tH(o_th),
-        .tx_wl(tx_wl), .tx_hl(tx_hl), .lt_start(lt_start), .lt_pd(lt_pd), .lt_v(lt_v),
+        .clk(clk), .rst_n(rst_n), .tw_we(tw_we), .tw_i(tw_i), .tw_d(tw_d), .tx(tri_tx), .go(tri_go), .rdy(tri_rdy), .busy(tri_busy),
+        .st(st_state), .tb(o_tb), .zb(o_zb), .tW(o_tw), .tH(o_th),
+        .tx_wl(tx_wl), .tx_hl(tx_hl), .tx_sl(tx_sl), .lt_start(lt_start), .lt_pd(lt_pd), .lt_v(lt_v), .lt_l(lt_l),
         .rej(t_rej), .pix_add(tri_pix),
         .req(t_req), .we(t_we), .addr(t_addr), .len(t_len), .ack(sd_ack[2]), .wreq_in(sd_wreq[2]),
         .wdata(t_wdata), .wmask(t_wmask), .rvalid_in(sd_rv[2]), .rdata(sd_rdata));

@@ -38,6 +38,13 @@
 //       LINE horizontale : exécutée comme un FILL_RECT de hauteur 1 (rafales), mêmes pixels ;
 //       un triangle peut être préparé pendant que le précédent se dessine (tri_rdy) ; toute autre commande attend tri_busy = 0 (état S_T2, après
 //       l'en-tête), parce que le triangle tient le client n°2 de la SDRAM et lit l'état du moteur en direct.
+//     LINE_V (0x1F, 2 mots : {0x1F, i0} puis {i1, i2} ; Irchystem, rapport 04 §2 ; 0x1F est libre dans le rapport 17 §5) : envoyé à la géométrie
+//     comme un TRI (S_G1, S_G2) ; pour chaque ligne acceptée la géométrie rend un flux de 6 mots (0x1000, puis x0 y0 couleur x1 y1 : pixels du
+//     cache, voir geo_gfx.v 7.) que S_G2 range dans pr0 pr1 pr4 pr2 pr3, puis le trait est EXACTEMENT celui de LINE (S_LN0 … S_LP3, ou le
+//     FILL_RECT de hauteur 1 d'une ligne horizontale) ; S_LN0 attend tri_busy = 0 (un triangle d'avant peut encore tenir le client n°2 : V-6) ;
+//     à la fin du trait (S_WD, ou S_FR3 si la ligne horizontale est hors de la cible) on revient en S_G2 (lvc = 1) : la ligne 2 éventuelle, ou
+//     la fin de la commande quand la géométrie n'est plus occupée. Ligne rejetée par le cache : geo_rej, comme un TRI. SET_STATE est ignoré
+//     (comme LINE) ; GFX_PIX compte comme LINE.
 //     Tout autre code : en-tête seul sauté, cmd_unknown (GFX_CERR + 1).
 //
 //  3. RÈGLES CHOISIES (le rapport ne les écrit pas) :
@@ -243,10 +250,12 @@ module im1gfx_moteur #(
             5'd12: txmap = 5'd8;   5'd13: txmap = 5'd9;   5'd14: txmap = 5'd10;  5'd15: txmap = 5'd11;  5'd16: txmap = 5'd16;  default: txmap = 5'd17;
         endcase
     endfunction
-    function is3d;
+    localparam [7:0] C_LINE_V = 8'h1F;            // LINE_V (Irchystem, rapport 04 ; 0x1F est libre dans le rapport 17 §5)
+    function is3d;                                // codes passés à la géométrie : 0x11-0x14, 0x18, 0x19 et LINE_V
         input [7:0] c;
-        is3d = (c >= 8'h11 && c <= 8'h14) || (c == 8'h18) || (c == 8'h19);
+        is3d = (c >= 8'h11 && c <= 8'h14) || (c == 8'h18) || (c == 8'h19) || (c == C_LINE_V);
     endfunction
+    reg         lvc;                              // commande en cours : LINE_V (en-tête C_LINE_V)
     im1gfx_geo u_geo (
         .clk(clk), .rst_n(rst_n),
         .in_valid(sh[S_G1]), .in_ready(g_in_ready), .in_data(gd),
@@ -262,14 +271,14 @@ module im1gfx_moteur #(
             8'h08: plen = 5'd0;   8'h09: plen = 5'd1;
             8'h10: plen = 5'd12;  8'h11: plen = 5'd12;  8'h12: plen = 5'd5;   8'h13: plen = 5'd4;   8'h14: plen = 5'd1;
             8'h15: plen = 5'd2;   8'h16: plen = 5'd18;
-            8'h17: plen = 5'd3;   8'h18: plen = 5'd6;   8'h19: plen = 5'd1;   8'h1C: plen = 5'd1;
+            8'h17: plen = 5'd3;   8'h18: plen = 5'd6;   8'h19: plen = 5'd1;   8'h1C: plen = 5'd1;   C_LINE_V: plen = 5'd1;
             8'h0A: plen = 5'd4;   8'h0B: plen = 5'd0;
             default: plen = 5'd0;
         endcase
     endfunction
     function known;
         input [7:0] c;
-        known = (c <= 8'h0B) || (c >= 8'h10 && c <= 8'h19) || (c == 8'h1C);
+        known = (c <= 8'h0B) || (c >= 8'h10 && c <= 8'h19) || (c == 8'h1C) || (c == C_LINE_V);
     endfunction
     function [6:0] dispatch;
         input [7:0] c;
@@ -354,7 +363,7 @@ module im1gfx_moteur #(
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             sh <= (63'd1 << S_IDLE); gd <= 16'd0; oc <= 5'd0; g_tri <= 1'b0; mono <= 1'b0; grow <= 4'd0; gx <= 16'd0; gy <= 16'd0; gfg <= 16'hFFFF; gbg <= 16'd0; gtr <= 1'b0; lst <= 1'b0; lact <= 1'b0; la_l <= 22'd0; ll <= 16'd0; lcnt <= 10'd0; lra <= 9'd0; lwa <= 8'd0; mw_ret <= S_IDLE; ishdr <= 1'b1; hdr <= 16'd0; fidx <= 4'd0; fnum <= 4'd0;
-            pr0 <= 16'd0; pr1 <= 16'd0; pr2 <= 16'd0; pr3 <= 16'd0; pr4 <= 16'd0; pr5 <= 16'd0; unk_r <= 1'b0;
+            pr0 <= 16'd0; pr1 <= 16'd0; pr2 <= 16'd0; pr3 <= 16'd0; pr4 <= 16'd0; pr5 <= 16'd0; unk_r <= 1'b0; lvc <= 1'b0;
             tb <= 22'd0; zb <= 22'd0; sb <= 22'd0; tW <= 16'd0; tH <= 16'd0; sW <= 16'd0; sH <= 16'd0;
             st_state <= 16'h0003; st_key <= 16'd0;
             swap_wr <= 1'b0; swap_h <= 6'd0; swap_l <= 16'd0; tw_we <= 1'b0; tw_i <= 5'd0; tw_d <= 16'd0; tri_tx <= 1'b0; tri_go <= 1'b0;
@@ -394,7 +403,7 @@ module im1gfx_moteur #(
                 if (sh[S_FG] & lst) begin lra <= lra + 9'd1; lcnt <= lcnt - 10'd1; end
                 if (sh[S_FG]) begin                                          // fqm = mot en tête, sorti de la FIFO ou de la liste à ce front
                     if (ishdr) begin
-                        hdr <= fqm; fidx <= 5'd0; fnum <= plen(fqm[15:8]);
+                        hdr <= fqm; fidx <= 5'd0; fnum <= plen(fqm[15:8]); lvc <= (fqm[15:8] == C_LINE_V);
                         if (!known(fqm[15:8])) begin unk_r <= 1'b1; `GO(S_FG, S_IDLE) end
                         else if (is3d(fqm[15:8])) begin gd <= fqm; ishdr <= 1'b0; `GO(S_FG, S_G1) end        // 3D : en-tête → géométrie
                         else `GO(S_FG, S_T2)
@@ -422,7 +431,14 @@ module im1gfx_moteur #(
                 if (sh[S_G2]) begin
                     if (g_out_valid & tri_rdy) begin                          // mot transféré à ce front (out_ready = 1)
                         if (oc == 5'd0) oc <= 5'd1;                           // en-tête 0x1000 : rien à garder
-                        else begin
+                        else if (lvc) begin                                   // LINE_V : x0 y0 couleur x1 y1 → paramètres d'un LINE
+                            case (oc[2:0])
+                                3'd1: pr0 <= g_out_data;  3'd2: pr1 <= g_out_data;  3'd3: pr4 <= g_out_data;  3'd4: pr2 <= g_out_data;
+                                default: pr3 <= g_out_data;
+                            endcase
+                            if (oc == 5'd5) begin oc <= 5'd0; `GO(S_G2, S_LN0) end      // le trait de LINE
+                            else oc <= oc + 5'd1;
+                        end else begin
                             tw_we <= 1'b1; tw_i <= g_tx ? txmap(oc - 5'd1) : oc - 5'd1; tw_d <= g_out_data;    // mots 1 à 12 : comme un 0x10 lu dans la FIFO
                             if (oc == (g_tx ? 5'd18 : 5'd12)) begin oc <= 5'd0; g_tri <= 1'b1; end
                             else oc <= oc + 5'd1;
@@ -432,7 +448,10 @@ module im1gfx_moteur #(
                     else if (!geo_busy && oc == 5'd0 && !g_out_valid) `GO(S_G2, S_IDLE)
                 end
                 if (sh[S_MW]) if (!mu_go && !mu_busy) `GO(S_MW, mw_ret)           // attente d'une multiplication
-                if (sh[S_WD]) if (bx_idle) begin mono <= 1'b0; `GO(S_WD, S_IDLE) end                      // attente de la fin du dernier transfert
+                if (sh[S_WD]) if (bx_idle) begin                                  // attente de la fin du dernier transfert
+                    mono <= 1'b0;
+                    if (lvc) `GO(S_WD, S_G2) else `GO(S_WD, S_IDLE)              // LINE_V : ligne suivante ou fin de la commande
+                end
 
                 // ---------------- commandes simples ----------------
                 if (sh[S_TG]) begin                                           // SET_TARGET
@@ -519,7 +538,10 @@ module im1gfx_moteur #(
                 end
                 if (sh[S_FR2]) begin fn <= fx1 - fx0; frows <= fy1 - fy0; `GO(S_FR2, S_FR3) end
                 if (sh[S_FR3]) begin
-                    if (fn <= 18'sd0 || frows <= 18'sd0 || (mono && (fn[3:0] != 4'd8 || ~frows[4]))) begin mono <= 1'b0; `GO(S_FR3, S_IDLE) end
+                    if (fn <= 18'sd0 || frows <= 18'sd0 || (mono && (fn[3:0] != 4'd8 || ~frows[4]))) begin
+                        mono <= 1'b0;
+                        if (lvc) `GO(S_FR3, S_G2) else `GO(S_FR3, S_IDLE)        // LINE_V : ligne horizontale hors de la cible
+                    end
                     else begin mu_ai <= {14'd0, fy0}; mu_bi <= tW; mu_go <= 1'b1; mw_ret <= S_FR4; `GO(S_FR3, S_MW) end
                 end
                 if (sh[S_FR4]) begin row_a <= tb + mu_p[21:0] + {4'd0, fx0}; rl <= frows; `GO(S_FR4, S_FR5) end
@@ -539,7 +561,7 @@ module im1gfx_moteur #(
                     ex <= s2 - s0; ey <= s3 - s1;
                     sxp <= (s0 < s2); syp <= (s1 < s3);
                     lx <= pr0; ly <= pr1;
-                    `GO(S_LN0, S_LN1)
+                    if (~tri_busy) `GO(S_LN0, S_LN1)                                 // LINE_V : le triangle d'avant tient peut-être le client n°2 (LINE : déjà 0, S_T2)
                 end
                 if (sh[S_LN1]) begin
                     ldx <= ex[17] ? -{{2{ex[17]}}, ex} : {{2{ex[17]}}, ex};         // |x1 − x0|
