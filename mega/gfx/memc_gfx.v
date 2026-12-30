@@ -231,13 +231,15 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     reg  [255:0] wd_n; reg [15:0] wm_n;
     always @* begin wd_n = wa_d; wm_n = wa_m; wd_n[32*w_pos +: 32] = w3_d; wm_n[2*w_pos +: 2] = ~w3_m; end
     wire       w_fin   = w3 & (w3l | (w_pos == 3'd7));
-    wire       wq_push = w_fin & (|wm_n);
+    reg        wa_nz, va_nz;                                                        // la ligne en cours d'assemblage a deja un demi-mot ecrit
+    wire       w3_nz   = ~(&w3_m);
+    wire       wq_push = w_fin & (wa_nz | w3_nz);
     wire       wq_pop  = x_go & (op == O_WR) & ~q2, vq_pop = x_go & (op == O_WR) & q2;
     wire [2:0] v_pos   = w3b[2:0];
     reg  [255:0] vd_n; reg [15:0] vm_n;
     always @* begin vd_n = va_d; vm_n = va_m; vd_n[32*v_pos +: 32] = w3_d2; vm_n[2*v_pos +: 2] = ~w3_m; end
     wire       v_fin   = w3 & w3d & (w3l | (v_pos == 3'd7));
-    wire       vq_push = v_fin & (|vm_n);
+    wire       vq_push = v_fin & (va_nz | w3_nz);
     wire       w_go = (fs == F_WR) & place_w;
     reg  [TW+18:0] tn;
     always @* begin                                                                 // nouvelle etiquette
@@ -256,7 +258,7 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     assign repos = (fs == F_ID) & ~p_v & ~w1 & ~w2 & ~w3 & (wqn == 0) & (vqn == 0) & (on == 0) & (vfn == 0) & ~y_w & ~y_r & ~m_v & ~ar_we & (hn == 0);
     always @(posedge clk or negedge rst_n) if (!rst_n) begin
         ini <= 0; init_done <= 0; fr_d <= 1'b0; fr_l <= 0; tv <= 1'b0; top <= O_NO; op <= O_NO; txl <= 18'd0; xl <= 18'd0; tq2 <= 1'b0; q2 <= 1'b0; c_ack <= 0; c_wreq <= 0; c_rvalid <= 0; fs <= F_ID; p_v <= 1'b0; res1 <= 3'd0; ns1 <= 3'd0; fp <= 0; fa <= 0; fn <= 0; rdo <= 0; fc <= 0; fm <= 0; ffirst <= 0;
-        w1 <= 0; w1l <= 0; w1a <= 0; w1p <= 0; w2 <= 0; w2l <= 0; w2a <= 0; w2p <= 0; w3 <= 0; w3l <= 0; w3a <= 0; w3d <= 0; w3b <= 0; wa_m <= 0; fd <= 0; fb <= 0; w1d <= 0; w2d <= 0; w1b <= 0; w2b <= 0; va_m <= 0; vqw <= 0; vqr <= 0; vqn <= 0; wqw <= 0; wqr <= 0; wqn <= 0; ov <= 0; ordy <= 0; ow <= 0; or_ <= 0; on <= 0; vfw <= 0; vfr <= 0; vfn <= 0;
+        w1 <= 0; w1l <= 0; w1a <= 0; w1p <= 0; w2 <= 0; w2l <= 0; w2a <= 0; w2p <= 0; w3 <= 0; w3l <= 0; w3a <= 0; w3d <= 0; w3b <= 0; wa_nz <= 1'b0; va_nz <= 1'b0; wa_m <= 0; fd <= 0; fb <= 0; w1d <= 0; w2d <= 0; w1b <= 0; w2b <= 0; va_m <= 0; vqw <= 0; vqr <= 0; vqn <= 0; wqw <= 0; wqr <= 0; wqn <= 0; ov <= 0; ordy <= 0; ow <= 0; or_ <= 0; on <= 0; vfw <= 0; vfr <= 0; vfn <= 0;
         ss <= 0; sl <= 0; sn <= 0; smw <= 0; smr <= 0; smn <= 0; so <= 0; sow <= 0; son <= 0; sfw <= 0; sfr <= 0; sfn <= 0; sfres <= 0; hn <= 0; hl <= 0; ha0 <= 0; ha1 <= 0; hs0 <= 0; hs1 <= 0; hw <= 0; hr0 <= 0; hr1 <= 0; he <= 0; hp <= 0; hav0 <= 0; hav1 <= 0; hk <= 0; hmax <= 13'sd8;
         y_w <= 0; y_r <= 0; y_k <= 0; m_v <= 0; m_we <= 0; q1v <= 0; lv <= 0; nv <= 0; li <= 0; ll <= 0; lc <= 0; c_rdata <= 0; c_rdata0 <= 0;
     end else begin
@@ -277,9 +279,9 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
         // ---- lignes ecrites : assemblage, puis petite file ----
         w2 <= w1; w2l <= w1l; w2a <= w1a; w2p <= w1p; w2d <= w1d; w2b <= w1b;
         w3 <= w2; w3l <= w2l; w3a <= w2a; w3d <= w2d; w3b <= w2b;
-        if (w3 & w3d) va_m <= v_fin ? 16'd0 : vm_n;
+        if (w3 & w3d) begin va_m <= v_fin ? 16'd0 : vm_n; va_nz <= ~v_fin & (va_nz | w3_nz); end
         vqw <= vqw + {2'd0, vq_push}; vqr <= vqr + {2'd0, vq_pop}; vqn <= vqn + vq_push - vq_pop;
-        if (w3) wa_m <= w_fin ? 16'd0 : wm_n;
+        if (w3) begin wa_m <= w_fin ? 16'd0 : wm_n; wa_nz <= ~w_fin & (wa_nz | w3_nz); end
         wqw <= wqw + {2'd0, wq_push}; wqr <= wqr + {2'd0, wq_pop}; wqn <= wqn + wq_push - wq_pop;
         // ---- lecture : une ligne par cycle ----
         if (x_go & op == O_RD) begin
@@ -358,8 +360,9 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
         w3_d <= c_wdata[32*w2p +: 32]; w3_m <= c_wmask[2*w2p +: 2]; w3_d2 <= d2_d;
         if (w3) wa_d <= wd_n;
         if (w3 & w3d) va_d <= vd_n;
-        if (vq_push) begin vq_l[vqw] <= w3b[20:3]; vq_d[vqw] <= vd_n; vq_m[vqw] <= vm_n; end
-        if (wq_push) begin wq_l[wqw] <= w3a[20:3]; wq_d[wqw] <= wd_n; wq_m[wqw] <= wm_n; end
+        // la place vqw (wqw) est toujours libre ici : la ligne y est ecrite a chaque mot, et ne compte qu'au moment du push
+        if (w3 & w3d) begin vq_l[vqw] <= w3b[20:3]; vq_d[vqw] <= vd_n; vq_m[vqw] <= vm_n; end
+        if (w3) begin wq_l[wqw] <= w3a[20:3]; wq_d[wqw] <= wd_n; wq_m[wqw] <= wm_n; end
     end
 `ifdef IM1_SIM
     integer s_rl = 0, s_rh = 0, s_rp = 0, s_rm = 0, s_hi = 0, s_hr = 0, s_hk = 0, s_wl = 0, s_wh = 0, s_ev = 0, s_byp = 0, s_blq = 0, s_yb = 0, s_sc = 0, s_scw = 0;      // comptes
