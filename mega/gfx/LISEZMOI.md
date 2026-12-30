@@ -9,6 +9,7 @@ Version de `coeurs/gfx/` faite pour travailler devant la DDR3, avec un cache. Re
 | `gfx_ref.v` | Carte graphique | Câblage des nouveaux ports, rien d'autre |
 | `memc_gfx.v` | Cache commun de 16 Kio | Nouveau |
 | `ecr_diff.v` | File d'écritures différées | Nouveau |
+| `memd_gfx.v` | Cache et file d'écriture réunis, derrière le port `mem_*` du GPU (macro `IM1_DDR`) | Nouveau, câblage seulement |
 | `geo_gfx.v`, `video_gfx.v`, `tmds_gfx.v` | – | Pris tels quels dans `coeurs/gfx/` |
 | `../mem/` | Pont vers l'horloge de l'IP, arbitre CPU / GPU, file entre horloges | Nouveau, simulé seulement |
 
@@ -33,7 +34,19 @@ Autres essais :
 - `prototypes/6_trafic/py/chevauche.py` : 34 listes de triangles, image finale comparée à la SDRAM d'origine ;
 - `sim/attaque/` : trafic aléatoire sur les quatre clients, écrit par un agent indépendant. Voir son `LISEZMOI.md`.
 
-### Résultats sur la version à registres (Verilog du commit `da7abdb`)
+### Résultats sur le 2e tour (Verilog de `a39a0bc`, celui qui tient 74,25 MHz)
+
+| Essai (30/12/2026) | Résultat |
+|---|---|
+| Bancs officiels, `tb_g2dfifo` adapté | **35 sur 35 OK** |
+| Attente maximale du CPU par la fenêtre (limite 767 cycles du bus) | 239 (`tb_g2d54`) |
+| `chevauche.py` | 34 images identiques sur 34 |
+| `sim/attaque/`, 24 graines avec toutes les options | 0 faute |
+| 4 bancs 720p avec `+cpup=1 +gpa=3` | en cours |
+
+Depuis, `gfx_ref.v` a reçu un port mémoire derrière la macro `IM1_DDR` (`tb_ggeo` rejoué, OK) : sans la macro, rien ne change.
+
+### Résultats sur le 1er tour (Verilog du commit `da7abdb`)
 
 | Essai (30/12/2026) | Résultat |
 |---|---|

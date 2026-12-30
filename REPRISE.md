@@ -25,6 +25,7 @@ Carte : Dock 31005, puce GW5AST-LV138PG484AC1/I0 version **C**. Ne pas retirer l
 |---|---|
 | `coeurs/` | Copie de référence de l'IM-1 + GPU v2 + `LINE_V` (voir `ORIGINES.md`). **Ne pas modifier pour le portage** |
 | `mega/gfx/` | GPU de portage : moteurs modifiés, cache, bancs, synthèse d'essai. Voir son `LISEZMOI.md` |
+| `mega/essai_gpu/` | Essai à charger sur la carte : GPU, cache, pont, arbitre et vraie IP DDR3, avec HDMI et contrôle automatique. Voir son `LISEZMOI.md` |
 | `mega/mem/` | Pont GPU, arbitre CPU / GPU et file entre horloges, devant l'IP DDR3 |
 | `mega/outils/` | `arbre.sh` : version de portage des outils (correctif de l'émulateur) |
 | `mega/test_ddr3/` | Test DDR3 maison : sources, simulation, mesures |
@@ -58,7 +59,7 @@ Conséquence : demander et écrire par groupes de paquets voisins. Le prototype 
 | × 0,53 | × 0,49 | × 0,46 à 0,49 | × 0,51 | × 0,30 à 0,48 | × 0,09 | × 0,57 à 0,70 |
 
   Le cache seul ne suffit pas : sans modifier `tri_gfx.v` et `moteur_gfx.v`, les petits triangles avec Z sont 26 à 36 % plus lents. Synthèse du cache seul : 77,98 MHz pour 74,25 demandés ; GPU complet avec le cache : 70,7 MHz au départ, **75,01 MHz avec les registres ajoutés** (`mega/gfx/LISEZMOI.md`).
-- **GPU de portage** (`mega/gfx/`) : 35 bancs sur 35 OK (`tb_g2dfifo` adapté) avec le 1er tour de registres, dont l'image 720p pendant que le moteur dessine et que le CPU utilise la fenêtre. 2e tour : bancs en cours.
+- **GPU de portage** (`mega/gfx/`) : 35 bancs sur 35 OK (`tb_g2dfifo` adapté) avec le 1er tour de registres, dont l'image 720p pendant que le moteur dessine et que le CPU utilise la fenêtre. 2e tour : 35 sur 35 aussi (`a39a0bc`).
 
 ## 4. Points à ne pas oublier
 
@@ -85,7 +86,7 @@ Elle peut écrire le Verilog et le simuler (Icarus Verilog 12 ou plus, Python av
 
 1. **Finir le GPU de portage** (`mega/gfx/`, état détaillé dans son `LISEZMOI.md`). Les moteurs sont modifiés et le cache est branché en simulation. Reste, dans cet ordre :
    - **fréquence : tenue** (30/12/2026, Verilog de `a39a0bc`). GPU complet avec le cache : `clk_core` à **75,01 MHz** pour 74,25 demandés au placement 3, 0 point en retard. Marge mince (+ 0,137 ns), à recontrôler avec le CPU, l'arbitre et l'IP ;
-   - **cache sur l'arbitre et l'IP** : pont et arbitre écrits (`mega/mem/`) et simulés devant un modèle de l'IP (`bancs.sh -a`). Reste à les synthétiser avec la vraie IP ;
+   - **cache sur l'arbitre et l'IP** : `mega/essai_gpu/`, simulé en entier (image relue identique au modèle, 157 855 paquets du CPU justes, 0 violation du protocole de l'IP, modèle simplifié). **À faire sur le Mac** : `bash mega/essai_gpu/construire.sh`, puis `bash mega/essai_gpu/charger.sh 30`, et regarder l'écran HDMI ;
    - trou de couverture : le mutant E2 de `sim/attaque/` (file d'écriture pleine acceptée) n'est plus détecté.
 2. Rejouer `outils/test_rapide_emu.py` (10 minutes) dans une copie faite par `mega/outils/arbre.sh`.
 3. Finir la suite de référence : `python3 outils/run_tests_par.py -j N` dans cette même copie.
