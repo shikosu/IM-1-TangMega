@@ -28,7 +28,7 @@ Résultat du 30/12/2026 : **34 bancs sur 35 OK**. Échec : `tb_g2dfifo`, connu, 
 
 Essai ajouté : plans couleur et Z qui se chevauchent (`prototypes/6_trafic/py/chevauche.py`). 46 comparaisons avec la SDRAM d'origine, 0 différence. Il a révélé que `lru`, dans le cache, n'avait pas de valeur de départ : la simulation se bloquait. Corrigé.
 
-Le passage complet (34 sur 35) date d'avant cette correction, qui ne change que la valeur de départ de `lru`. Après elle, 30 bancs ont été rejoués, 29 OK, avec le même échec. Restent à rejouer sans charge du CPU : `tb_gtransp720`, `tb_g2d54`, `tb_gtri54`, `tb_gimg480`, `tb_gimg720`.
+Les 35 bancs ont été rejoués en entier après cette correction : même résultat, 34 sur 35.
 
 ### Écran 720p pendant que le CPU charge la mémoire
 
