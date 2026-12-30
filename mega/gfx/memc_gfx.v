@@ -380,7 +380,7 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
         if (op == O_HI & vlk & ~x_go) s_hk = s_hk + 1;
         if (x_go & neuf & v_sale) s_ev = s_ev + 1;
         if (rst_n & b_re & ar_we & (b_a == ar_a)) $display("ERREUR memc : lecture et ecriture du meme mot de BSRAM (%0t)", $time);
-        if (rst_n & ((wq_push & wqn == 4'd8) | (vq_push & vqn == 4'd8))) $display("ERREUR memc : file d'ecriture pleine (%0t)", $time);
+        if (rst_n & ((w3 & wqn == 4'd8) | (w3 & w3d & vqn == 4'd8))) $display("ERREUR memc : file d'ecriture pleine (%0t)", $time);
         if (op != O_NO & op != O_HI & ~x_go) s_blq = s_blq + 1;
         if (~y_fin & (fs == F_RD | fs == F_FL | wqn != 0)) s_yb = s_yb + 1;
     end
