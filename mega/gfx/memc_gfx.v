@@ -277,7 +277,8 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
         fr_d <= (op == O_FR); fr_l <= vh[LS:0];
         for (i = 0; i < NQ; i = i + 1) begin
             if (x_go && op == O_RD && ow == i) begin ov[i] <= 1'b1; ordy[i] <= r_ok; end
-            else if (fr_d && ov[i] && oa[i] == fr_l) ordy[i] <= 1'b1;
+            else if (op == O_FR && ov[i] && oa[i] == vh[LS:0]) ordy[i] <= 1'b0;       // sa ligne est ecrite au cycle suivant (ar_we) : meme deja prete (par ses bits D),
+            else if (fr_d && ov[i] && oa[i] == fr_l) ordy[i] <= 1'b1;                 // elle attend 2 cycles, sinon lecture et ecriture du meme mot de BSRAM
             if (b_veut && or_ == i) ov[i] <= 1'b0;
         end
         if (b_veut) or_ <= or_ + 1'b1;
@@ -357,6 +358,8 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
             default: ; endcase
         if (op == O_HI & vlk & ~x_go) s_hk = s_hk + 1;
         if (x_go & neuf & v_sale) s_ev = s_ev + 1;
+        if (rst_n & b_re & ar_we & (b_a == ar_a)) $display("ERREUR memc : lecture et ecriture du meme mot de BSRAM (%0t)", $time);
+        if (rst_n & ((wq_push & wqn == 4'd8) | (vq_push & vqn == 4'd8))) $display("ERREUR memc : file d'ecriture pleine (%0t)", $time);
         if (op != O_NO & op != O_HI & ~x_go) s_blq = s_blq + 1;
         if (~y_fin & (fs == F_RD | fs == F_FL | wqn != 0)) s_yb = s_yb + 1;
     end

@@ -32,7 +32,7 @@ un() {
     vvp -n "$W/out/$b" $O > "$L" 2>&1
     r=$(grep -E '^(OK|ECHEC)' "$L" | tail -1 | cut -c1-70); [ -n "$r" ] || r="ECHEC : pas de ligne OK/ECHEC"
     grep -q "Unable to open" "$L" && r="INVALIDE : fichiers attendus absents"
-    grep -q -E "ERREUR (ddr_arb|pont_gpu|file de retour)" "$L" && r="ECHEC memoire : $(grep -m1 -E "ERREUR (ddr_arb|pont_gpu|file de retour)" "$L")"
+    grep -q -E "ERREUR (memc|ddr_arb|pont_gpu|file de retour)" "$L" && r="ECHEC memoire : $(grep -m1 -E "ERREUR (memc|ddr_arb|pont_gpu|file de retour)" "$L")"
     printf '%-16s %5ds  retard %s  %s\n' $b $(($(date +%s)-s)) "$(grep -c 'LIGNE EN RETARD' "$L")" "$r"
 }
 export -f un; export M S W C O A RACINE
