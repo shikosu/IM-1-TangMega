@@ -10,6 +10,7 @@ Version de `coeurs/gfx/` faite pour travailler devant la DDR3, avec un cache. Re
 | `memc_gfx.v` | Cache commun de 16 Kio | Nouveau |
 | `ecr_diff.v` | File d'écritures différées | Nouveau |
 | `geo_gfx.v`, `video_gfx.v`, `tmds_gfx.v` | – | Pris tels quels dans `coeurs/gfx/` |
+| `../mem/` | Pont vers l'horloge de l'IP, arbitre CPU / GPU, file entre horloges | Nouveau, simulé seulement |
 
 Principe et gains : `rapports/6_trafic.md`.
 
@@ -24,13 +25,26 @@ Besoin : Icarus Verilog 12 ou plus, Python 3 avec numpy. Les bancs 720p et 54 MH
 
 `ddr_modele.v` est un modèle simplifié de la DDR3, réglé par défaut sur les mesures faites sur la carte. Ce n'est pas le modèle de l'IP Gowin.
 
-Résultat du 30/12/2026 : **34 bancs sur 35 OK**. Échec : `tb_g2dfifo`, connu, voir `REPRISE.md` § 6.
+`bancs.sh -a` remplace `ddr_modele.v` par le vrai pont et le vrai arbitre (`mega/mem/`) devant un modèle de l'IP (`ddr_arb.v`), avec un CPU de banc qui vérifie ses propres données.
 
-Essai ajouté : plans couleur et Z qui se chevauchent (`prototypes/6_trafic/py/chevauche.py`). 46 comparaisons avec la SDRAM d'origine, 0 différence. Il a révélé que `lru`, dans le cache, n'avait pas de valeur de départ : la simulation se bloquait. Corrigé.
+`tb_g2dfifo` est le seul banc adapté (`tb_g2dfifo.patch`, choix du 30/12/2026) : F3 retient le moteur par un BLIT de la surface sur elle-même, car un CLEAR est devenu trop court ; F4 accepte que les écritures déjà prises par le cache se terminent après un reset (68 paquets au plus, dans le rectangle demandé, puis plus rien).
 
-Les 35 bancs ont été rejoués en entier après cette correction : même résultat, 34 sur 35.
+Autres essais :
+- `prototypes/6_trafic/py/chevauche.py` : 34 listes de triangles, image finale comparée à la SDRAM d'origine ;
+- `sim/attaque/` : trafic aléatoire sur les quatre clients, écrit par un agent indépendant. Voir son `LISEZMOI.md`.
 
-### Écran 720p pendant que le CPU charge la mémoire
+### Résultats sur la version à registres (Verilog du commit `da7abdb`)
+
+| Essai (30/12/2026) | Résultat |
+|---|---|
+| Bancs officiels, `tb_g2dfifo` adapté | **35 sur 35 OK**, 0 ligne en retard dans les bancs 720p, 480p et 54 MHz |
+| `chevauche.py` | 34 images identiques sur 34 |
+| `sim/attaque/`, 60 graines avec `+ordre_d2=1 +h_tot=1 +coll=1` | 0 faute ; 21 mutants tués sur 22 (E2 survit) |
+| Attente maximale du CPU par la fenêtre (limite 767 cycles du bus) | 241 (`tb_gtex720`) |
+| 4 bancs 720p avec `+cpup=1 +gpa=3`, moteur en marche | en cours |
+| `bancs.sh -a` avec `+cpup=1` | en cours |
+
+### Écran 720p pendant que le CPU charge la mémoire (version d'avant, `9586a74`)
 
 `tb_gimg720` avec `+cpup=1 +gpa=3` : une demande du CPU est toujours en attente, et l'arbitre laisse passer 3 paquets GPU au plus après chaque paquet CPU. Journal : `sim/resultats/2026-12-30_720p_charge_cpu.txt`.
 
@@ -47,7 +61,7 @@ Limites : le moteur graphique était **au repos** (`moteur occupe 0`) ; le CPU e
 
 `bash mega/gfx/syn/synthese.sh 1` : GPU complet, cache compris, avec un bouchon à la place de l'arbitre et de l'IP. Ne produit rien à charger sur la carte.
 
-**74,25 MHz ne sont pas encore tenus** (30/12/2026) :
+**Version à registres : pas encore synthétisée.** Mesures de la version d'avant (`9586a74`, 30/12/2026), 74,25 MHz non tenus :
 
 | `place_option` | `clk_core` | Marge | Points en retard |
 |---|---|---|---|
@@ -57,13 +71,29 @@ Limites : le moteur graphique était **au repos** (`moteur occupe 0`) ; le CPU e
 
 `clk_pix` et `bus_clk` passent partout. Aucune erreur de maintien (hold). Taille : 17 % de la logique, 72 BSRAM sur 340, 18,5 DSP sur 298.
 
-Chemins en cause, avec une piste pour chacun (rien n'est encore écrit) :
+### Registres ajoutés
 
-| # | Chemin | Piste |
+| Chemin | Avant | Maintenant |
 |---|---|---|
-| A | `tri_busy` (calculé dans `tri_gfx.v`, états `fs` et `n_att`) → choix du client n° 2 dans `gfx_ref.v` → assemblage de la ligne dans le cache → écriture de la file `vq` | Un registre sur `c_wdata`, `c_wmask` et `d2_d` à l'entrée du cache. `pret_w` et la place dans les files doivent compter ce cycle de plus |
-| B | `tri_busy` → `c_req` → choix du client → `rdo`, `w1a`, `fa` ; et `tri_busy` → compteur `pix_hi` du moteur | Sortir `tri_busy` d'un registre, ou enregistrer le choix du client. À vérifier au début et à la fin de chaque triangle |
-| C | `h_go` des moteurs → étage X du cache → autorisations de bascules | Un registre sur tout le groupe `h_*`, `h_pas` compris : un cycle de retard sur le préchargement, sans effet sur l'image |
-| D | `ecr_diff.v` : tête de la file d'entrée → 16 comparaisons d'adresse → compteur `n` | Faire la comparaison un cycle plus tôt, sur l'adresse qui entre, et garder le résultat dans un registre |
+| A | `tri_busy` → client n° 2 → assemblage de la ligne → file `vq` | La donnée, le masque et le 2e plan passent dans `w3_d`, `w3_m`, `w3_d2`. Files `wq` et `vq` de 8 lignes au lieu de 4, pour le mot de plus en route |
+| B | `tri_busy` → `c_req` → choix du client → départ de la rafale | `busy` sort d'une bascule (descend un cycle plus tard) ; le choix du client est enregistré (`p_v`, `p_a`, ...) ; `GFX_PIX` est compté un cycle plus tard |
+| C | `h_go` → étage X → autorisations | L'opération de X (`op`) sort d'une bascule ; les préchargements périmés sont jetés à l'entrée des étages. Aucun cycle de retard |
+| D | Tête de la file → 16 comparaisons → compteur | Comparaison faite quand la tête change, résultat dans `mm` |
+| X | Voie choisie → ligne complète ? → avancer | « Ligne complète » calculé pour les deux voies en parallèle. Même fonction |
 
-Après chaque changement : tous les bancs, l'essai de chevauchement, puis `synthese.sh` 1, 2 et 3 sur le Mac.
+Coût : 2,7 % de cycles en plus sur les 34 listes de triangles, dû au choix du client enregistré.
+
+Profondeur logique mesurée avec Yosys (coût relatif, **ni ns ni fréquence**) : A et B 13,4 → 8,7 ; `GFX_PIX` 12,0 → 3,2 ; C 15,8 → 6,7 ; D 17,4 → 10,4 ; X 16,5 → 17 à 18,6 selon le découpage. **X est le chemin à surveiller en premier.**
+
+### Fautes corrigées en même temps
+
+Les trois premières existaient déjà dans `9586a74`.
+
+| Faute | Correction |
+|---|---|
+| Lecture et écriture du même mot de BSRAM dans le même cycle (interdit, UG300) : un préchargement complétait une ligne pendant sa lecture. Invisible en simulation | La ligne n'est plus lisible pendant son écriture. `bancs.sh` signale « ERREUR memc » si le cas revient |
+| F1 : une écriture pouvait passer devant le 2e plan d'une écriture double plus ancienne | L'écriture attend que `vq` soit vide |
+| F2 : un préchargement pendant l'effacement des étiquettes (3,4 µs après le reset) donnait des lectures fausses | Pas de préchargement avant la fin de l'effacement |
+| Attente du CPU par la fenêtre : 749 cycles du bus au départ pour 767 permis (`tb_g2d54`), 820 avec le choix du client enregistré | Écritures de la fenêtre groupées par 4 : 225 cycles |
+
+Après chaque changement : tous les bancs, l'essai de chevauchement, `sim/attaque/`, puis `synthese.sh` 1, 2 et 3 sur le Mac.

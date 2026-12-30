@@ -25,6 +25,8 @@ Carte : Dock 31005, puce GW5AST-LV138PG484AC1/I0 version **C**. Ne pas retirer l
 |---|---|
 | `coeurs/` | Copie de référence de l'IM-1 + GPU v2 + `LINE_V` (voir `ORIGINES.md`). **Ne pas modifier pour le portage** |
 | `mega/gfx/` | GPU de portage : moteurs modifiés, cache, bancs, synthèse d'essai. Voir son `LISEZMOI.md` |
+| `mega/mem/` | Pont GPU, arbitre CPU / GPU et file entre horloges, devant l'IP DDR3 |
+| `mega/outils/` | `arbre.sh` : version de portage des outils (correctif de l'émulateur) |
 | `mega/test_ddr3/` | Test DDR3 maison : sources, simulation, mesures |
 | `rapports/` | Un rapport par sujet : carte et brochage, primitives et horloges, mémoire, liaison et E/S, OS, trafic du GPU |
 | `prototypes/` | Essais des agents. Code de recherche, **pas à livrer tel quel** ; les `.patch` s'appliquent sur `coeurs/`. Les scripts contiennent des chemins du Mac à adapter |
@@ -65,9 +67,11 @@ Conséquence : demander et écrire par groupes de paquets voisins. Le prototype 
 3. **Son** : `ws` doit valoir `s_nx >= 16` pour le PT8211. À corriger à la source, par un paramètre.
 4. **Arbitre mémoire** : jamais de priorité absolue au CPU, sinon l'image 720p est fausse. 3 paquets GPU au plus après chaque paquet CPU.
 5. **`ln_fin`** : le groupe demandé doit arriver en premier, et `ln_fin` un cycle après lui.
-6. **`test_rapide_emu` échoue** (4 échecs) avec le GPU v2 + `LINE_V`. Correctif prêt et essayé sur une copie (0 échec), **pas encore appliqué** : `prototypes/emulateur/`.
+6. **`test_rapide_emu` échoue** (4 échecs) avec le GPU v2 + `LINE_V`. Le correctif s'applique dans la version de portage : `bash mega/outils/arbre.sh <dossier neuf>` fabrique une copie corrigée de `coeurs/` (essai d'origine : 0 échec, à rejouer sur cette copie).
 7. Suite de référence de `coeurs/` : **arrêtée avant la fin**, 130 tests sur 266, 1 échec (celui du point 6). Voir `rapports/suite_reference_partielle.txt`.
 8. **Bancs du GPU** : sans les fichiers `build/verif/*.hex`, certains impriment « OK » sans rien tester. Lancer d'abord les `coeurs/gfx/verif/gen_*.py`.
+
+9. **Attente du CPU par la fenêtre `0xE000`** : limite de 767 cycles du bus. Tout registre ajouté sur le choix du client du cache peut la faire dépasser : contrôler « LATENCE MAXIMALE » dans `tb_g2d54` et dans `tb_g2d720` avec `+cpup=1 +gpa=3`.
 
 ## 5. Ce qu'une session cloud ne peut pas faire
 
@@ -80,19 +84,17 @@ Elle peut écrire le Verilog et le simuler (Icarus Verilog 12 ou plus, Python av
 ## 6. Suite
 
 1. **Finir le GPU de portage** (`mega/gfx/`, état détaillé dans son `LISEZMOI.md`). Les moteurs sont modifiés et le cache est branché en simulation. Reste, dans cet ordre :
-   - **fréquence** : GPU complet à 70,7 MHz au mieux pour 74,25 demandés. Ajouter des registres sur les quatre familles de chemins A à D du `LISEZMOI.md`. S'écrit et se simule dans le cloud, se vérifie en synthèse sur le Mac ;
-   - **écran 720p pendant que le CPU charge la mémoire** : **réussi moteur au repos** (`tb_gimg720`, 30/12) : image exacte, aucune ligne en retard, avec la règle « 3 paquets GPU ». **Reste à faire moteur en marche** : `bancs.sh -o "+latl=26 +lign=7 +lige=10 +tref=28 +cpup=1 +gpa=3" tb_g2d720 tb_gtri720 tb_gtex720 tb_gtransp720`. Avec un CPU prioritaire sans limite, l'écran est noir : la règle est obligatoire ;
-   - **`tb_g2dfifo` échoue** : F3 suppose un CLEAR lent (hypothèse du banc) ; F4 est un vrai écart, 58 paquets de 32 octets sont encore écrits après un reset en plein CLEAR. Voir les questions du § 7 ;
-   - faire attaquer le cache par un agent indépendant, qui ne l'a pas écrit ;
-   - brancher le cache sur `mem_arb` et l'IP.
-2. Appliquer le correctif de l'émulateur rapide dans la version de portage, pas dans `coeurs/`.
-3. Finir la suite de référence : `python3 outils/run_tests_par.py -j N` dans une copie de `coeurs/`.
+   - **fréquence** : registres ajoutés sur les chemins A à D et X (branche `claude/vibrant-edison-1spdk5`). **Synthèse à lancer sur le Mac** : `for p in 1 2 3; do bash mega/gfx/syn/synthese.sh $p; done`. Dernière mesure, avant ces registres : 70,7 MHz pour 74,25 demandés ;
+   - **cache sur l'arbitre et l'IP** : pont et arbitre écrits (`mega/mem/`) et simulés devant un modèle de l'IP (`bancs.sh -a`). Reste à les synthétiser avec la vraie IP ;
+   - trou de couverture : le mutant E2 de `sim/attaque/` (file d'écriture pleine acceptée) n'est plus détecté.
+2. Rejouer `outils/test_rapide_emu.py` (10 minutes) dans une copie faite par `mega/outils/arbre.sh`.
+3. Finir la suite de référence : `python3 outils/run_tests_par.py -j N` dans cette même copie.
 4. Cœur unique et ses bancs, puis premier bitstream : LED, HDMI, moniteur.
 5. DDR3 pour le CPU et le GPU, puis microSD, son, USB, et enfin Irchystem.
 
-## 7. Questions à poser à l'utilisateur
+## 7. Décisions du 30/12/2026
 
-1. Après un reset en plein CLEAR ou FILL, laisser finir les écritures déjà en file (environ 2 Ko, dans le rectangle demandé) ? Sinon, ajouter une annulation au cache et revérifier la fréquence.
-2. Adapter F3 de `tb_g2dfifo`, qui suppose un CLEAR lent ? Sinon, il faudrait brider le CLEAR.
+1. Reset en plein CLEAR ou FILL : **on laisse finir** les écritures déjà prises par le cache (environ 2 Ko, dans le rectangle demandé). Écart avec la règle R9 de la carte d'origine.
+2. `tb_g2dfifo` : **banc adapté** (`mega/gfx/sim/tb_g2dfifo.patch`), `coeurs/` inchangé.
 
 Resté sur le Mac, hors dépôt : `build/scenes_os.tgz` (17,6 Mo), les 10 scènes de l'OS qui servent d'entrée aux mesures du cache. Les bancs et les opérations élémentaires marchent sans.
