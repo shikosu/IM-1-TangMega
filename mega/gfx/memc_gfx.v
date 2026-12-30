@@ -219,11 +219,7 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     reg          lv; reg [255:0] lr; reg [2:0] li, ll; reg [1:0] lc;                 // ligne en cours de sortie
     reg          nv; reg [255:0] nr; reg [2:0] nf, nl; reg [1:0] nc;                 // ligne suivante
     wire         fin_l = lv & (li == ll);
-    // tete_ok : la ligne en tete de la file d'ordre est lisible ; calcule un cycle avant (b_veut ne sert jamais deux cycles de suite, q1v l'interdit).
-    // Rien n'est lu au cycle qui suit un retour de remplissage (op = O_FR) : c'est celui ou ar_we ecrit la ligne, et lire le meme mot de BSRAM est interdit (UG300).
-    reg          tete_ok;
-    always @(posedge clk or negedge rst_n) if (!rst_n) tete_ok <= 1'b0; else tete_ok <= ov[or_] & ordy[or_] & (op != O_FR);
-    assign       b_veut = tete_ok & ~q1v & ~nv & ~(y_w & ~y_k);                      // la donnee qb de Y ne doit pas etre ecrasee
+    assign       b_veut = (on != 0) & ordy[or_] & ~q1v & ~nv & ~(y_w & ~y_k);        // la donnee qb de Y ne doit pas etre ecrasee
     always @* begin
         b_re = 0; b_a = b_veut ? oa[or_] : {xs, sc_wb ? h1 : vw};
         if (b_veut) b_re = 1;
@@ -300,7 +296,8 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
         fr_d <= (op == O_FR); fr_l <= vh[LS:0];
         for (i = 0; i < NQ; i = i + 1) begin
             if (x_go && op == O_RD && ow == i) begin ov[i] <= 1'b1; ordy[i] <= r_ok; end
-            else if (fr_d && ov[i] && oa[i] == fr_l) ordy[i] <= 1'b1;
+            else if (op == O_FR && ov[i] && oa[i] == vh[LS:0]) ordy[i] <= 1'b0;       // sa ligne est ecrite au cycle suivant (ar_we) : meme deja prete (par ses bits D),
+            else if (fr_d && ov[i] && oa[i] == fr_l) ordy[i] <= 1'b1;                 // elle attend 2 cycles, sinon lecture et ecriture du meme mot de BSRAM
             if (b_veut && or_ == i) ov[i] <= 1'b0;
         end
         if (b_veut) or_ <= or_ + 1'b1;
