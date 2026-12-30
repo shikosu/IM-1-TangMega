@@ -14,8 +14,9 @@ module essai_cpu #(parameter integer LN = 10, parameter [17:0] PAS = 18'h2F35B) 
     output reg  [31:0]  n_lu,             // paquets relus
     output reg  [15:0]  n_faux
 );
+    // ou exclusif seulement (une LUT par bit) : la version avec additions ne tenait pas 100 MHz (92 MHz, 30/12/2026). Chaque mot de 32 bits a sa constante.
     function [255:0] motif(input [17:0] a, input [15:0] p);
-        integer k; begin for (k = 0; k < 8; k = k + 1) motif[32*k +: 32] = ({p[13:0], a} ^ {a[7:0], p, a[15:8]}) + (32'h9E3779B9 << k) ; end
+        integer k; begin for (k = 0; k < 8; k = k + 1) motif[32*k +: 32] = {p[13:0], a} ^ {a[7:0], p, a[15:8]} ^ (32'h9E3779B9 << k); end
     endfunction
     reg  [LN:0]  i, j; reg [15:0] passe; reg [17:0] depart, a, r;     // i : demandes faites ; j : reponses vues ; r : adresse de la prochaine reponse
     reg          v1; reg [255:0] d1, m1; reg v2; reg [7:0] ne;

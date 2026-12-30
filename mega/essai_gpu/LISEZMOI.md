@@ -43,4 +43,5 @@ LED V13 : éteinte = démarrage, clignote = tout est juste, fixe = une erreur a 
 ## Simulation
 
 `bash sim/essai.sh` : le même sommet en entier, avec des modèles simples des PLL et de l'IP. Réductions : somme sur 3 banques au lieu de 225, auto-test sur 16 Ko.
-`bash sim/essai.sh +panne=100000` : une écriture perdue exprès, l'essai doit échouer.
+Pannes volontaires, l'essai doit échouer : `+panne_cpu=500` (une écriture du CPU perdue), `+perdu=23100` (un paquet de l'image jamais écrit).
+Compter 10 à 20 minutes par passage. Le modèle de l'IP est simplifié : il ne remplace pas l'essai sur la carte.
