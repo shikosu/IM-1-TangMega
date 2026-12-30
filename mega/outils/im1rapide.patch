@@ -1,0 +1,65 @@
+--- a/outils/im1rapide.c
++++ b/outils/im1rapide.c
+@@ -89,6 +89,7 @@
+     uint16_t *log; int64_t log_n, log_cap;           /* mots écrits dans GFX_CMD (cmd_log) */
+     /* paramètres (copiés de GfxCard par Python avant chaque run) */
+     int64_t fast, engine_on, fifo_d, bus_wr, rd_wait, etape, vf_phase, vb_b, st_start, st_end, st_err, p720, vf_base, fb_vb, fb_val, vreg5;
++    int64_t ligne_v;                                 /* la carte connaît LINE_V (GfxCard.ligne_v) : GFX_STAT[12] */
+ } Gfx;
+ int im1r_gfx_sizeof(void) { return (int)sizeof(Gfx); }
+ 
+@@ -176,7 +177,7 @@
+             int busy = g->cm_n > 0 || g->cur_end > (double)t;
+             val |= (busy << 1) | ((g->cm_n == 0) << 2) | ((int)g->lost_flag << 10);
+         }
+-        if (g->etape >= 10) val |= 1 << 12;                              /* étape 10 : la carte connaît LINE_V (rapport 04 §2) */
++        if (g->ligne_v) val |= 1 << 12;                                  /* LINE_V connu (étape ≥ 10, sauf GfxCard(…, ligne_v=False)) : rapport 04 §2 */
+         if (g->etape >= 8) {                                             /* bit 7 : image 4 bits affichée = demandée (valeur en cache jusqu'au blanking suivant) */
+             if (nv != g->fb_vb) return 0;
+             if (g->fb_val == g->vreg5) val |= 1 << 7;
+--- a/outils/im1rapide.py
++++ b/outils/im1rapide.py
+@@ -131,7 +131,7 @@
+         ('cm_w', ctypes.c_uint16 * GF_CMDS), ('clen', ctypes.c_uint8 * 256),
+         ('vram', ctypes.c_void_p), ('log', ctypes.c_void_p), ('log_n', ctypes.c_int64), ('log_cap', ctypes.c_int64),
+         *[(n, ctypes.c_int64) for n in ('fast', 'engine_on', 'fifo_d', 'bus_wr', 'rd_wait', 'etape', 'vf_phase', 'vb_b', 'st_start', 'st_end',
+-                                         'st_err', 'p720', 'vf_base', 'fb_vb', 'fb_val', 'vreg5')],
++                                         'st_err', 'p720', 'vf_base', 'fb_vb', 'fb_val', 'vreg5', 'ligne_v')],
+     ]
+ 
+ 
+@@ -559,7 +559,7 @@
+                 c.append(math.ceil(g.cur_end))
+             q = g.cmds
+             if q:
+-                n = gfx_card.longueurs_etape(g.etape).get(q[0][1] >> 8, 1)
++                n = gfx_card.longueurs_etape(g.etape, g.ligne_v).get(q[0][1] >> 8, 1)
+                 if len(q) >= n:
+                     c.append(math.ceil(max(g.eng_t, q[n - 1][0])))
+         if autotest and g.etape >= 3:
+@@ -889,11 +889,12 @@
+         gc.vb_b = gfx_model.scan_times(self.fmt)[0]
+         gc.st_start, gc.st_end, gc.st_err, gc.p720 = self.st_start, self.st_end, int(bool(self.st_err)), int(bool(self.p720))
+         gc.vf_base = self.vf_base
+-        if self._clen_etape != self.etape:
+-            tab = gfx_card.longueurs_etape(self.etape)
++        gc.ligne_v = int(bool(self.ligne_v))
++        if self._clen_etape != (self.etape, self.ligne_v):
++            tab = gfx_card.longueurs_etape(self.etape, self.ligne_v)
+             for k in range(256):
+                 gc.clen[k] = tab.get(k, 1)
+-            self._clen_etape = self.etape
++            self._clen_etape = (self.etape, self.ligne_v)
+         if self.etape >= 8:                  # GFX_STAT[7] : valable jusqu'au blanking suivant
+             gc.fb_vb = self._vblanks(self.now)
+             gc.fb_val = self.display_state(self.now)[5][5] & 1
+@@ -918,7 +919,8 @@
+         old = self.model
+         if old is not None:
+             self.model = MoteurRapide(self, old.mem, tri_2d=self.etape >= 6, geo=self.etape >= 7, tex=self.etape >= 9,
+-                                      transp=self.etape >= 9, ligne_v=self.etape >= 10, tex_mem=old.tex_mem)
++                                      transp=self.etape >= 9, v2=self.etape >= 12, ligne_v=self.ligne_v,
++                                      uv_mem=old.uv if self.etape >= 12 else None, tex_mem=old.tex_mem)
+ 
+     def pixels_f16(self, base, n):
+         """n mots de la SDRAM à partir de A16 = base (tableau numpy uint16, sans copie si la zone ne repasse pas par 0)."""
