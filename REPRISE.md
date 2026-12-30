@@ -81,7 +81,7 @@ Elle peut écrire le Verilog et le simuler (Icarus Verilog 12 ou plus, Python av
 
 1. **Finir le GPU de portage** (`mega/gfx/`, état détaillé dans son `LISEZMOI.md`). Les moteurs sont modifiés et le cache est branché en simulation. Reste, dans cet ordre :
    - **fréquence** : GPU complet à 70,7 MHz au mieux pour 74,25 demandés. Ajouter des registres sur les quatre familles de chemins A à D du `LISEZMOI.md`. S'écrit et se simule dans le cloud, se vérifie en synthèse sur le Mac ;
-   - **écran 720p pendant que le CPU charge la mémoire** : non vérifié. `bancs.sh -o "+latl=26 +lign=7 +lige=10 +tref=28 +cpup=1 +gpa=3" tb_gimg720`. Essai lancé le 30/12, pas fini au moment de l'envoi. Avec un CPU prioritaire sans limite, l'écran est noir ;
+   - **écran 720p pendant que le CPU charge la mémoire** : **réussi moteur au repos** (`tb_gimg720`, 30/12) : image exacte, aucune ligne en retard, avec la règle « 3 paquets GPU ». **Reste à faire moteur en marche** : `bancs.sh -o "+latl=26 +lign=7 +lige=10 +tref=28 +cpup=1 +gpa=3" tb_g2d720 tb_gtri720 tb_gtex720 tb_gtransp720`. Avec un CPU prioritaire sans limite, l'écran est noir : la règle est obligatoire ;
    - **`tb_g2dfifo` échoue** : F3 suppose un CLEAR lent (hypothèse du banc) ; F4 est un vrai écart, 58 paquets de 32 octets sont encore écrits après un reset en plein CLEAR. Voir les questions du § 7 ;
    - faire attaquer le cache par un agent indépendant, qui ne l'a pas écrit ;
    - brancher le cache sur `mem_arb` et l'IP.

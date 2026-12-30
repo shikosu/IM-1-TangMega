@@ -28,7 +28,20 @@ Résultat du 30/12/2026 : **34 bancs sur 35 OK**. Échec : `tb_g2dfifo`, connu, 
 
 Essai ajouté : plans couleur et Z qui se chevauchent (`prototypes/6_trafic/py/chevauche.py`). 46 comparaisons avec la SDRAM d'origine, 0 différence. Il a révélé que `lru`, dans le cache, n'avait pas de valeur de départ : la simulation se bloquait. Corrigé.
 
-Le passage complet (34 sur 35) date d'avant cette correction, qui ne change que la valeur de départ de `lru`. Après elle, 27 bancs ont été rejoués, 26 OK, avec le même échec. Les 8 bancs longs (`720`, `480`, `tb_g2d54`, `tb_gtri54`) restent à rejouer.
+Le passage complet (34 sur 35) date d'avant cette correction, qui ne change que la valeur de départ de `lru`. Après elle, 30 bancs ont été rejoués, 29 OK, avec le même échec. Restent à rejouer sans charge du CPU : `tb_gtransp720`, `tb_g2d54`, `tb_gtri54`, `tb_gimg480`, `tb_gimg720`.
+
+### Écran 720p pendant que le CPU charge la mémoire
+
+`tb_gimg720` avec `+cpup=1 +gpa=3` : une demande du CPU est toujours en attente, et l'arbitre laisse passer 3 paquets GPU au plus après chaque paquet CPU. Journal : `sim/resultats/2026-12-30_720p_charge_cpu.txt`.
+
+| | Sans charge | CPU chargé |
+|---|---|---|
+| Image 1280 × 720, puis 640 × 360 × 2 + texte | exacte | **exacte** |
+| Lignes en retard | 0 | **0** |
+| Attente la plus longue du balayage (cycles à 74,25 MHz) | 60 | 68 |
+| Accès le plus long par la fenêtre du CPU (cycles du bus, limite 767) | 92 | 115 |
+
+Limites : le moteur graphique était **au repos** (`moteur occupe 0`) ; le CPU et l'arbitre sont ceux du modèle `ddr_modele.v`, pas le vrai `mem_arb`.
 
 ## Synthèse : `syn/` (Mac seulement)
 

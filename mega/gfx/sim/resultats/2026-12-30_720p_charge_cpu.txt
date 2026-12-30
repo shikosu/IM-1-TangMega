@@ -1,0 +1,24 @@
+tb_gimg720 (banc officiel inchange), GPU de portage, 30/12/2026
+Reglage DDR3 : +latl=26 +lign=7 +lige=10 +tref=28 (valeurs mesurees sur la carte)
+
+=== A. CPU charge : +cpup=1 +gpa=3 (une demande du CPU toujours en attente, 3 paquets GPU au plus apres chaque paquet CPU) ; 1400 s de calcul
+  [720p] E1 1280x720 x1 pendant que le CPU martele la fenetre 0xE000 : 921600 pixels exacts (dbg_rgb et TMDS)
+  [720p] fenetre martelee pendant l'affichage : 2013 ecritures, 4751 lectures justes, latence maximale 115 cycles du bus (moyenne 48, limite 767) ; lectures isolees : 1654, au pire 75 cycles dont 36 de liaison (L0) = attente SDRAM 39 (limite 195)
+  [720p] E2 640x360 x2 + texte pendant que le CPU martele la fenetre 0xE000 : 921600 pixels exacts (dbg_rgb et TMDS)
+  [720p] fenetre martelee pendant l'affichage : 3997 ecritures, 9540 lectures justes, latence maximale 115 cycles du bus (moyenne 47, limite 767) ; lectures isolees : 3322, au pire 80 cycles dont 36 de liaison (L0) = attente SDRAM 44 (limite 195)
+  [720p] balayage exact a chaque pixel pendant 4 images (dbg et TMDS) ; 13820160 symboles TMDS = algorithme DVI
+  [720p] SDRAM : 0 rafraichissements, 0 mots lus, 4057 mots ecrits, 0 violations du modele
+OK tb_gimg720 : image F16 en 720p (1280x720 x1, 640x360 x2 + texte) exacte pendant que le CPU martele la fenetre 0xE000 (latence < 768 cycles)
+BILAN cycles 6141538 moteur occupe 0 (dont triangles 0) rafales 0 mots lus 0 ecrits 0 | balayage : 1037120 mots, delai max demande->1er mot 68 cycles
+CACHE lignes lues 9588 : la 16, en route 0, manquees 9572 ; indices 0 dont lus 0 ; lignes ecrites 4005 dont la 9, directes 0 ; balayage 131441 dont recopiees 0 ; vidages au repos 13015
+
+=== B. Meme essai sans charge du CPU, pour comparaison
+  [720p] E1 1280x720 x1 pendant que le CPU martele la fenetre 0xE000 : 921600 pixels exacts (dbg_rgb et TMDS)
+  [720p] fenetre martelee pendant l'affichage : 2074 ecritures, 4916 lectures justes, latence maximale 92 cycles du bus (moyenne 45, limite 767) ; lectures isolees : 1714, au pire 58 cycles dont 36 de liaison (L0) = attente SDRAM 22 (limite 195)
+  [720p] E2 640x360 x2 + texte pendant que le CPU martele la fenetre 0xE000 : 921600 pixels exacts (dbg_rgb et TMDS)
+  [720p] fenetre martelee pendant l'affichage : 4048 ecritures, 9819 lectures justes, latence maximale 92 cycles du bus (moyenne 44, limite 767) ; lectures isolees : 3456, au pire 58 cycles dont 36 de liaison (L0) = attente SDRAM 22 (limite 195)
+  [720p] balayage exact a chaque pixel pendant 4 images (dbg et TMDS) ; 13820160 symboles TMDS = algorithme DVI
+  [720p] SDRAM : 0 rafraichissements, 0 mots lus, 4112 mots ecrits, 0 violations du modele
+OK tb_gimg720 : image F16 en 720p (1280x720 x1, 640x360 x2 + texte) exacte pendant que le CPU martele la fenetre 0xE000 (latence < 768 cycles)
+BILAN cycles 6141865 moteur occupe 0 (dont triangles 0) rafales 0 mots lus 0 ecrits 0 | balayage : 1037273 mots, delai max demande->1er mot 60 cycles
+CACHE lignes lues 9867 : la 10, en route 0, manquees 9857 ; indices 0 dont lus 0 ; lignes ecrites 4056 dont la 3, directes 0 ; balayage 131482 dont recopiees 0 ; vidages au repos 13403
