@@ -101,7 +101,12 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     wire        gd2 = gw & (gp == 2'd2) & d2_v;
     wire        gf = gw & (gp == 2'd2) & f_v & (FILL != 0);
     wire        place_w = ~|wqn[3:2] & ~|vqn[3:2];
-    wire        pick = (fs == F_ID) & gany & init_done & (gw ? (rdo == 10'd0 && place_w) : 1'b1);
+    // Demande choisie, dans des bascules (chemin B) : c_ack part quand elle y entre, la rafale commence au plus tot un cycle apres. Pour ne pas perdre ce cycle, elle est
+    // choisie des qu'il reste au plus 7 mots a la rafale en cours ; pas avant, sinon la fenetre du CPU (client 1) attendrait une rafale de plus.
+    reg         p_v, p_w, p_d2, p_f; reg [1:0] p_c; reg [20:0] p_a, p_a2; reg [8:0] p_n; reg [15:0] p_fc; reg [1:0] p_fm;
+    wire        prend = ~p_v & gany & init_done & ((fs == F_ID) | (fn[8:3] == 6'd0));
+    wire        pick = (fs == F_ID) & p_v & (p_w ? (rdo == 10'd0 && place_w) : 1'b1);
+    always @(posedge clk) if (~p_v) begin p_c <= gp; p_w <= gw; p_d2 <= gd2; p_f <= gf; p_a <= ga; p_n <= gn; p_a2 <= d2_a; p_fc <= f_c; p_fm <= f_m; end
     // ---------------- balayage ----------------
     reg  [255:0] sf [0:31]; reg [4:0] sfw, sfr; reg [5:0] sfn, sfres;                // FIFO de paquets ; sfres : places reservees
     reg          ss; reg [17:0] sl; reg [5:0] sn;                                   // rafale en cours de demande
@@ -236,9 +241,9 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
         if (t_we & (~ini[LS] |  t_w)) t1[ini[LS] ? xs : ini[LS-1:0]] <= ini[LS] ? tn : {(TW+19){1'b0}};
         if (x_go & (op == O_RD | op == O_WR | op == O_FL)) lru[xs] <= ~xw;
     end
-    assign repos = (fs == F_ID) & ~w1 & ~w2 & ~w3 & (wqn == 0) & (vqn == 0) & (on == 0) & (vfn == 0) & ~y_w & ~y_r & ~m_v & ~ar_we & (hn == 0);
+    assign repos = (fs == F_ID) & ~p_v & ~w1 & ~w2 & ~w3 & (wqn == 0) & (vqn == 0) & (on == 0) & (vfn == 0) & ~y_w & ~y_r & ~m_v & ~ar_we & (hn == 0);
     always @(posedge clk or negedge rst_n) if (!rst_n) begin
-        ini <= 0; init_done <= 0; fr_d <= 1'b0; fr_l <= 0; tv <= 1'b0; top <= O_NO; op <= O_NO; txl <= 18'd0; xl <= 18'd0; tq2 <= 1'b0; q2 <= 1'b0; c_ack <= 0; c_wreq <= 0; c_rvalid <= 0; fs <= F_ID; fp <= 0; fa <= 0; fn <= 0; rdo <= 0; fc <= 0; fm <= 0; ffirst <= 0;
+        ini <= 0; init_done <= 0; fr_d <= 1'b0; fr_l <= 0; tv <= 1'b0; top <= O_NO; op <= O_NO; txl <= 18'd0; xl <= 18'd0; tq2 <= 1'b0; q2 <= 1'b0; c_ack <= 0; c_wreq <= 0; c_rvalid <= 0; fs <= F_ID; p_v <= 1'b0; fp <= 0; fa <= 0; fn <= 0; rdo <= 0; fc <= 0; fm <= 0; ffirst <= 0;
         w1 <= 0; w1l <= 0; w1a <= 0; w1p <= 0; w2 <= 0; w2l <= 0; w2a <= 0; w2p <= 0; w3 <= 0; w3l <= 0; w3a <= 0; w3d <= 0; w3b <= 0; wa_m <= 0; fd <= 0; fb <= 0; w1d <= 0; w2d <= 0; w1b <= 0; w2b <= 0; va_m <= 0; vqw <= 0; vqr <= 0; vqn <= 0; wqw <= 0; wqr <= 0; wqn <= 0; ov <= 0; ordy <= 0; ow <= 0; or_ <= 0; on <= 0; vfw <= 0; vfr <= 0; vfn <= 0;
         ss <= 0; sl <= 0; sn <= 0; smw <= 0; smr <= 0; smn <= 0; so <= 0; sow <= 0; son <= 0; sfw <= 0; sfr <= 0; sfn <= 0; sfres <= 0; hn <= 0; hl <= 0; ha0 <= 0; ha1 <= 0; hs0 <= 0; hs1 <= 0; hw <= 0; hr0 <= 0; hr1 <= 0; he <= 0; hp <= 0; hav0 <= 0; hav1 <= 0; hk <= 0; hmax <= 13'sd8;
         y_w <= 0; y_r <= 0; y_k <= 0; m_v <= 0; m_we <= 0; q1v <= 0; lv <= 0; nv <= 0; li <= 0; ll <= 0; lc <= 0; c_rdata <= 0; c_rdata0 <= 0;
@@ -247,10 +252,11 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
         c_ack <= 0; c_wreq <= 0; c_rvalid <= 0;
         // ---- facade : choix du client, mots des ecritures ----
         w1 <= 0;
+        if (prend) begin c_ack[gp] <= 1'b1; p_v <= 1'b1; end else if (pick) p_v <= 1'b0;
         if (pick) begin
-            c_ack[gp] <= 1'b1; fp <= gp; fa <= ga; fn <= gn; ffirst <= 1'b1;
-            if (gf) begin fs <= F_FL; fc <= f_c; fm <= f_m; end
-            else if (gw) begin c_wreq[gp] <= 1'b1; fa <= ga + 21'd1; fn <= gn - 9'd1; if (gn != 9'd1) fs <= F_WR; w1 <= 1'b1; w1a <= ga; w1p <= gp; w1l <= (gn == 9'd1); fd <= gd2; w1d <= gd2; w1b <= d2_a; fb <= d2_a + 21'd1; end
+            fp <= p_c; fa <= p_a; fn <= p_n; ffirst <= 1'b1;
+            if (p_f) begin fs <= F_FL; fc <= p_fc; fm <= p_fm; end
+            else if (p_w) begin c_wreq[p_c] <= 1'b1; fa <= p_a + 21'd1; fn <= p_n - 9'd1; if (p_n != 9'd1) fs <= F_WR; w1 <= 1'b1; w1a <= p_a; w1p <= p_c; w1l <= (p_n == 9'd1); fd <= p_d2; w1d <= p_d2; w1b <= p_a2; fb <= p_a2 + 21'd1; end
             else fs <= F_RD;
         end
         if (w_go) begin c_wreq[fp] <= 1'b1; fa <= fa + 21'd1; fn <= fn - 9'd1; if (fn == 9'd1) fs <= F_ID; w1 <= 1'b1; w1a <= fa; w1p <= fp; w1l <= (fn == 9'd1); w1d <= fd; w1b <= fb; fb <= fb + 21'd1; end
@@ -267,7 +273,7 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
             oa[ow] <= {xs, xw}; of_[ow] <= rf; ol[ow] <= rl; oc[ow] <= fp; ow <= ow + 1'b1;
         end
         if (x_go & op == O_FL) begin fa <= {fa[20:3] + 18'd1, 3'd0}; fn <= fn - {5'd0, rn_}; ffirst <= 1'b0; if (der) fs <= F_ID; end
-        rdo <= rdo + ((pick & ~gw) ? {1'b0, gn} : 10'd0) - {9'd0, lv};
+        rdo <= rdo + ((pick & ~p_w) ? {1'b0, p_n} : 10'd0) - {9'd0, lv};
         fr_d <= (op == O_FR); fr_l <= vh[LS:0];
         for (i = 0; i < NQ; i = i + 1) begin
             if (x_go && op == O_RD && ow == i) begin ov[i] <= 1'b1; ordy[i] <= r_ok; end

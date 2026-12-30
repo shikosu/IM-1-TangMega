@@ -30,7 +30,7 @@ module im1gfx_sdram #(parameter integer CLK_HZ=74_250_000, TRC_PS=70_000, TRAS_P
   // ---- recopie au repos ----
   integer ne = 0, vs, vj, n_vid = 0; reg sale = 0; reg [40:0] ve; reg [20:0] w; reg [31:0] v; reg [1:0] rep = 0;
   always @(posedge clk) begin if (rst_n & mv & mw & mr) ne = ne + 1; if (u_mem.x_go | u_mem.op == 1) sale <= 1; end
-  wire calme = ~im1gfx_core.mot_busy & (u_mem.fs == 0) & ~u_mem.w1 & ~u_mem.w2 & ~u_mem.w3 & (u_mem.wqn == 0) & (u_mem.vqn == 0) & (u_mem.on == 0) & (u_mem.hn == 0) & ~u_mem.ar_we & ~u_mem.y_w & ~u_mem.y_r & ~(mv & mw)
+  wire calme = ~im1gfx_core.mot_busy & (u_mem.fs == 0) & ~u_mem.p_v & ~u_mem.w1 & ~u_mem.w2 & ~u_mem.w3 & (u_mem.wqn == 0) & (u_mem.vqn == 0) & (u_mem.on == 0) & (u_mem.hn == 0) & ~u_mem.ar_we & ~u_mem.y_w & ~u_mem.y_r & ~(mv & mw)
               & (ne == u_ddr.n_ec) & (c_req[3:1] == 0) & u_mem.ini[u_mem.LS] & ~(|u_mem.vfn);
   always @(negedge clk) if (calme & sale) begin
     for (vs = 0; vs < 2 * u_mem.NS; vs = vs + 1) begin
