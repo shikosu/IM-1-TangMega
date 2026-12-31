@@ -1,6 +1,6 @@
 # Reprise du portage de l'IM-1 sur Tang Mega 138K
 
-État au 30/12/2026. À lire en premier dans une nouvelle session.
+État au 31/12/2026. À lire en premier dans une nouvelle session.
 
 ## 1. But et décisions déjà prises
 
@@ -26,8 +26,10 @@ Carte : Dock 31005, puce GW5AST-LV138PG484AC1/I0 version **C**. Ne pas retirer l
 | `coeurs/` | Copie de référence de l'IM-1 + GPU v2 + `LINE_V` (voir `ORIGINES.md`). **Ne pas modifier pour le portage** |
 | `mega/gfx/` | GPU de portage : moteurs modifiés, cache, bancs, synthèse d'essai. Voir son `LISEZMOI.md` |
 | `mega/essai_gpu/` | Essai à charger sur la carte : GPU, cache, pont, arbitre et vraie IP DDR3, avec HDMI et contrôle automatique. Voir son `LISEZMOI.md` |
-| `mega/mem/` | Pont GPU, arbitre CPU / GPU et file entre horloges, devant l'IP DDR3 |
-| `mega/outils/` | `arbre.sh` : version de portage des outils (correctif de l'émulateur) |
+| `mega/coeur/` | **L'IM-1 entier dans la puce** : cœur unique, sommet, broches, construction, machine simulée. Voir son `LISEZMOI.md` |
+| `mega/mem/` | Ponts mémoire du CPU et du GPU, arbitre et file entre horloges, devant l'IP DDR3 |
+| `mega/cpu/`, `mega/es/` | Correctifs du CPU et de l'USB, et leurs bancs |
+| `mega/outils/` | `arbre.sh` : version de portage des outils (correctif de l'émulateur) ; `sources.sh` : tout le Verilog de la Mega ; `gowin.sh` : essais de placement |
 | `mega/test_ddr3/` | Test DDR3 maison : sources, simulation, mesures |
 | `rapports/` | Un rapport par sujet : carte et brochage, primitives et horloges, mémoire, liaison et E/S, OS, trafic du GPU |
 | `prototypes/` | Essais des agents. Code de recherche, **pas à livrer tel quel** ; les `.patch` s'appliquent sur `coeurs/`. Les scripts contiennent des chemins du Mac à adapter |
@@ -59,6 +61,7 @@ Conséquence : demander et écrire par groupes de paquets voisins. Le prototype 
 | × 0,53 | × 0,49 | × 0,46 à 0,49 | × 0,51 | × 0,30 à 0,48 | × 0,09 | × 0,57 à 0,70 |
 
   Le cache seul ne suffit pas : sans modifier `tri_gfx.v` et `moteur_gfx.v`, les petits triangles avec Z sont 26 à 36 % plus lents. Synthèse du cache seul : 77,98 MHz pour 74,25 demandés ; GPU complet avec le cache : 70,7 MHz au départ, **75,01 MHz avec les registres ajoutés** (`mega/gfx/LISEZMOI.md`).
+- **Cœur unique** (`mega/coeur/`) : Irchystem démarre depuis une image de carte SD sur le Verilog du portage (Verilator), écran relu depuis les symboles HDMI. Le CPU gagne 3 à 25 % sur les vrais programmes en SDRAM, et perd 3 à 5 % sur les très courts.
 - **GPU de portage** (`mega/gfx/`) : 35 bancs sur 35 OK (`tb_g2dfifo` adapté) avec le 1er tour de registres, dont l'image 720p pendant que le moteur dessine et que le CPU utilise la fenêtre. 2e tour : 35 sur 35 aussi (`a39a0bc`).
 
 ## 4. Points à ne pas oublier
@@ -84,14 +87,11 @@ Elle peut écrire le Verilog et le simuler (Icarus Verilog 12 ou plus, Python av
 
 ## 6. Suite
 
-1. **Finir le GPU de portage** (`mega/gfx/`, état détaillé dans son `LISEZMOI.md`). Les moteurs sont modifiés et le cache est branché en simulation. Reste, dans cet ordre :
-   - **fréquence : tenue** (30/12/2026, Verilog de `a39a0bc`). GPU complet avec le cache : `clk_core` à **75,01 MHz** pour 74,25 demandés au placement 3, 0 point en retard. Marge mince (+ 0,137 ns), à recontrôler avec le CPU, l'arbitre et l'IP ;
-   - **cache sur l'arbitre et l'IP** : `mega/essai_gpu/`, simulé en entier, écran actif (2 images relues identiques au modèle, 385 280 paquets du CPU justes, 0 violation du protocole de l'IP, modèle simplifié ; pannes volontaires détectées). Synthèse du 30/12/2026 au placement 3 : `clk_core` 74,85 MHz tenu avec la vraie IP ; seul `essai_cpu` ratait 100 MHz, corrigé depuis. **À faire sur le Mac** : `bash mega/essai_gpu/construire.sh`, puis `bash mega/essai_gpu/charger.sh 30`, et regarder l'écran HDMI ;
-   - trou de couverture : le mutant E2 de `sim/attaque/` (file d'écriture pleine acceptée) n'est plus détecté.
-2. Rejouer `outils/test_rapide_emu.py` (10 minutes) dans une copie faite par `mega/outils/arbre.sh`.
-3. Finir la suite de référence : `python3 outils/run_tests_par.py -j N` dans cette même copie.
-4. Cœur unique et ses bancs, puis premier bitstream : LED, HDMI, moniteur.
-5. DDR3 pour le CPU et le GPU, puis microSD, son, USB, et enfin Irchystem.
+1. **Essai GPU + DDR3 sur la carte** (`mega/essai_gpu/`). La synthèse du 30/12/2026 (Verilog de `a39a0bc`) n'a tenu à aucun placement : `clk_core` entre 60,4 et 68,0 MHz pour 74,25. Le même GPU seul tenait 75,01 : dans une puce plus pleine, les chemins justes ne passent plus. **3e tour de fréquence écrit** (`87f5a18`) : cache, arbitre, moteurs et codeur TMDS raccourcis, sans cycle perdu, tous les bancs justes. **À synthétiser** : `bash mega/essai_gpu/construire.sh`, puis `bash mega/essai_gpu/charger.sh 30`.
+2. **L'IM-1 entier** (`mega/coeur/`) : tout marche en simulation, Irchystem compris. **À synthétiser** : `bash mega/coeur/construire.sh`, puis `bash mega/coeur/charger.sh 30`.
+3. Sur la carte, dans l'ordre : invite du moniteur (UART et écran), clavier, microSD, Irchystem, son, souris.
+4. Suite de référence dans une copie faite par `mega/outils/arbre.sh` (`python3 outils/run_tests_par.py -j N`), `outils/test_rapide_emu.py` compris : en cours le 31/12/2026.
+5. Ensuite seulement : ponts 16 bits à la place du bus de 8 bits (stratégie (b), `rapports/4_liaison_es.md`), deuxième port USB sur J13.
 
 ## 7. Décisions du 30/12/2026
 

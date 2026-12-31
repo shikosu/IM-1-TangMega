@@ -10,7 +10,8 @@ Version de `coeurs/gfx/` faite pour travailler devant la DDR3, avec un cache. Re
 | `memc_gfx.v` | Cache commun de 16 Kio | Nouveau |
 | `ecr_diff.v` | File d'écritures différées | Nouveau |
 | `memd_gfx.v` | Cache et file d'écriture réunis, derrière le port `mem_*` du GPU (macro `IM1_DDR`) | Nouveau, câblage seulement |
-| `geo_gfx.v`, `video_gfx.v`, `tmds_gfx.v` | – | Pris tels quels dans `coeurs/gfx/` |
+| `tmds_gfx.v` | Codeur HDMI | Même fonction, moins de portes à la suite |
+| `geo_gfx.v`, `video_gfx.v` | – | Pris tels quels dans `coeurs/gfx/` |
 | `../mem/` | Pont vers l'horloge de l'IP, arbitre CPU / GPU, file entre horloges | Nouveau, simulé seulement |
 
 Principe et gains : `rapports/6_trafic.md`.
@@ -34,7 +35,18 @@ Autres essais :
 - `prototypes/6_trafic/py/chevauche.py` : 34 listes de triangles, image finale comparée à la SDRAM d'origine ;
 - `sim/attaque/` : trafic aléatoire sur les quatre clients, écrit par un agent indépendant. Voir son `LISEZMOI.md`.
 
-### Résultats sur le 2e tour (Verilog de `a39a0bc`, celui qui tient 74,25 MHz)
+### Résultats sur le 3e tour (Verilog de `87f5a18`, pas encore synthétisé)
+
+| Essai (31/12/2026) | Résultat |
+|---|---|
+| Bancs officiels, `tb_g2dfifo` adapté | **35 sur 35 OK**, 0 ligne en retard en 720p |
+| Attente maximale du CPU par la fenêtre (limite 767 cycles du bus) | 292 (`tb_g2d54`) |
+| `chevauche.py` | 34 images identiques sur 34 |
+| `sim/attaque/`, 48 graines et essais dirigés | 0 faute ; **22 mutants tués sur 22** (E2 compris) |
+| 4 bancs 720p avec `+cpup=1 +gpa=3`, moteur en marche | 4 sur 4 OK ; CPU : 286 cycles du bus au pire ; balayage : 366 cycles au pire |
+| Codeur TMDS réécrit (`sim/tb_tmds.v`) | égal à l'original sur les 256 octets et les 9 disparités possibles |
+
+### Résultats sur le 2e tour (Verilog de `a39a0bc`)
 
 | Essai (30/12/2026) | Résultat |
 |---|---|
@@ -84,7 +96,16 @@ Limites : le moteur graphique était **au repos** (`moteur occupe 0`) ; le CPU e
 
 La marge est mince et dépend du placement. Cette synthèse contient le GPU et le cache, **pas** le CPU, les entrées/sorties, le pont, l'arbitre ni l'IP DDR3 : tout est à recontrôler quand le cœur unique sera assemblé. Taille : 17 % de la logique, 72 BSRAM sur 340, 18,5 DSP sur 298.
 
-Chemins les plus lents restants :
+**Recontrôle avec l'IP DDR3 et l'arbitre** (`mega/essai_gpu/`, `0541005`, même Verilog du cache) : **aucun placement ne tient**. Un même code bouge donc beaucoup d'un placement et d'un entourage à l'autre.
+
+| `place_option` | 1 | 2 | 3 | 4 | Demandé |
+|---|---|---|---|---|---|
+| `clk_core` | 63,5 | 68,0 | 60,4 | 62,4 | 74,25 MHz |
+| `util` (horloge de l'IP) | 76,5 | 98,9 | 81,3 | 120,7 | 100 MHz |
+
+D'où le **3e tour** (`87f5a18`), qui reste à synthétiser : décisions des étages S, T et X du cache calculées un cycle plus tôt dans des bascules, deux places de sortie dans l'arbitre (« IP prête » n'entre plus dans le choix), arêtes des triangles, fin de BLIT et codeur TMDS raccourcis. Fonction identique, 0 à 0,1 % de cycles en plus sur 9 opérations élémentaires. La profondeur logique, comparée avec un outil libre, baisse d'environ un quart dans le cache ; cela ne dit pas la fréquence.
+
+Chemins les plus lents du 2e tour :
 - cache : `or_`, `ordy` → `b_veut` → étage X (placements 1 et 2) ;
 - code d'origine : `u_tri/fm` → `ec0` et `u_tri/a_neg` → `ucur3`, `u_moteur/rem` → `sh` (placement 3).
 
