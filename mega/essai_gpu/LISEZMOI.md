@@ -19,7 +19,7 @@ essai_seq ─ im1r_gbridge ─ bus 8 bits ─ GPU complet (cache compris) ─ po
 ## Utilisation (Mac)
 
 ```sh
-bash construire.sh       # placements 3, 1, 2, 4, jusqu'au premier qui tient les délais ; sinon aucun bitstream utilisable
+bash construire.sh       # placements 3 1 2 4, puis les memes avec duplication des bascules (3r 1r 2r 4r), jusqu'au premier qui tient les délais
 bash charger.sh 30       # charge en SRAM et lit le port série pendant 30 s
 ```
 
@@ -45,3 +45,5 @@ LED V13 : éteinte = démarrage, clignote = tout est juste, fixe = une erreur a 
 `bash sim/essai.sh` : le même sommet en entier, avec des modèles simples des PLL et de l'IP. Réductions : somme sur 3 banques au lieu de 225, auto-test sur 16 Ko.
 Pannes volontaires, l'essai doit échouer : `+panne_cpu=500` (une écriture du CPU perdue), `+perdu=23100` (un paquet de l'image jamais écrit).
 Compter 10 à 20 minutes par passage. Le modèle de l'IP est simplifié : il ne remplace pas l'essai sur la carte.
+
+Dernier passage complet (31/12/2026, 3e tour, Verilog du GPU et de l'arbitre de `87f5a18`) : auto-test juste, 2 images identiques au modèle avec l'écran actif, 0 ligne en retard, 386 465 paquets du CPU relus sans faute, 0 violation du protocole.
