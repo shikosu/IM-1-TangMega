@@ -74,7 +74,7 @@ Conséquence : demander et écrire par groupes de paquets voisins. Le prototype 
 4. **Arbitre mémoire** : jamais de priorité absolue au CPU, sinon l'image 720p est fausse. 3 paquets GPU au plus après chaque paquet CPU.
 5. **`ln_fin`** : le groupe demandé doit arriver en premier, et `ln_fin` un cycle après lui.
 6. **`test_rapide_emu`** échoue (4 échecs) dans `coeurs/` avec le GPU v2 + `LINE_V`, et **passe en entier (0 échec, 31/12/2026)** dans la version de portage : `bash mega/outils/arbre.sh <dossier neuf>`.
-7. **Suite de référence** : `bash mega/outils/suite.sh <dossier neuf> [-p k/n]` (découpage entre machines ; le dossier ne doit pas exister, et un arrêt dit maintenant pourquoi). **Jouée en entier le 31/12/2026 : 264 tests justes sur 266**, les 2 autres demandent macOS. Échecs connus qui ne viennent **pas** du code :
+7. **Suite de référence** : `bash mega/outils/suite.sh <dossier neuf> [-p k/n]` (découpage entre machines ; le dossier ne doit pas exister, et un arrêt dit maintenant pourquoi). **Jouée en entier le 31/12/2026 : 266 tests justes sur 266**, dont 2 qui demandent macOS (`test_fenetre_emu`, `test_im1convert`). Échecs connus qui ne viennent **pas** du code :
    - `mkfs.fat` absent : une vingtaine de tests échouent ; installer `dosfstools` et `mtools` ;
    - `test_fenetre_emu` et `test_im1convert` : macOS seulement ;
    - `test_usb_emu` : projette 16 Go en mémoire, refusé par Linux sur une petite machine ;
@@ -96,7 +96,7 @@ Elle peut écrire le Verilog et le simuler (Icarus Verilog 12 ou plus, Python av
 1. **Essai GPU + DDR3 sur la carte** (`mega/essai_gpu/`). La synthèse du 30/12/2026 (Verilog de `a39a0bc`) n'a tenu à aucun placement : `clk_core` entre 60,4 et 68,0 MHz pour 74,25. Le même GPU seul tenait 75,01 : dans une puce plus pleine, les chemins justes ne passent plus. **3e tour de fréquence écrit** (`87f5a18`) : cache, arbitre, moteurs et codeur TMDS raccourcis, sans cycle perdu, tous les bancs justes. **Synthétisé le 31/12/2026 : tous les délais tenus au placement 4r** (`clk_core` 75,94 MHz, + 0,300 ns ; `util` 103,43 MHz, + 0,331 ns), refusé aux 7 autres ; tableau et chemins dans `mega/essai_gpu/LISEZMOI.md`. **Fait : chargé en SRAM le même jour, 0 erreur en 12,6 min, image juste à l'écran, LED V13 clignotante.**
 2. **L'IM-1 entier** (`mega/coeur/`) : tout marche en simulation, Irchystem compris. **Synthétisé le 31/12/2026 : tous les délais tenus au placement 2r** (au pire + 0,954 ns, sur `util` ; `clk_core` 83,08 MHz), 4r refusé ; tableau dans `mega/coeur/LISEZMOI.md`. **Chargé en SRAM le même jour** (`bash mega/coeur/charger.sh 15`) : moniteur, mémoire du CPU, clavier USB, microSD, démarrage d'Irchystem, son et souris justes.
 3. Sur la carte, dans l'ordre : ~~invite du moniteur, clavier, microSD, démarrage d'Irchystem, son, souris~~ (faits le 31/12/2026), ~~collisions de la BSRAM, compilation et écriture sur la microSD~~ (faits aussi), puis **clé USB et essai long**.
-4. Sur le Mac (avec Pillow et `ffmpeg`) : `test_fenetre_emu` et `test_im1convert`, les deux tests de la suite de référence qui ne tournent pas sous Linux (§ 4, point 7).
+4. ~~Sur le Mac (avec Pillow et `ffmpeg`) : `test_fenetre_emu` et `test_im1convert`~~ (justes le 31/12/2026 : § 4, point 7).
 5. Ensuite seulement : ponts 16 bits à la place du bus de 8 bits (stratégie (b), `rapports/4_liaison_es.md`), deuxième port USB sur J13.
 
 ## 7. Décisions du 30/12/2026
