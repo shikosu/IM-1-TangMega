@@ -72,7 +72,7 @@ Conséquence : demander et écrire par groupes de paquets voisins. Le prototype 
 4. **Arbitre mémoire** : jamais de priorité absolue au CPU, sinon l'image 720p est fausse. 3 paquets GPU au plus après chaque paquet CPU.
 5. **`ln_fin`** : le groupe demandé doit arriver en premier, et `ln_fin` un cycle après lui.
 6. **`test_rapide_emu`** échoue (4 échecs) dans `coeurs/` avec le GPU v2 + `LINE_V`, et **passe en entier (0 échec, 31/12/2026)** dans la version de portage : `bash mega/outils/arbre.sh <dossier neuf>`.
-7. **Suite de référence** : `bash mega/outils/suite.sh <dossier neuf> [-p k/n]` (découpage entre machines). Échecs connus qui ne viennent **pas** du code :
+7. **Suite de référence** : `bash mega/outils/suite.sh <dossier neuf> [-p k/n]` (découpage entre machines). **Jouée en entier le 31/12/2026 : 264 tests justes sur 266**, les 2 autres demandent macOS. Échecs connus qui ne viennent **pas** du code :
    - `mkfs.fat` absent : une vingtaine de tests échouent ; installer `dosfstools` et `mtools` ;
    - `test_fenetre_emu` et `test_im1convert` : macOS seulement ;
    - `test_usb_emu` : projette 16 Go en mémoire, refusé par Linux sur une petite machine ;
@@ -94,7 +94,7 @@ Elle peut écrire le Verilog et le simuler (Icarus Verilog 12 ou plus, Python av
 1. **Essai GPU + DDR3 sur la carte** (`mega/essai_gpu/`). La synthèse du 30/12/2026 (Verilog de `a39a0bc`) n'a tenu à aucun placement : `clk_core` entre 60,4 et 68,0 MHz pour 74,25. Le même GPU seul tenait 75,01 : dans une puce plus pleine, les chemins justes ne passent plus. **3e tour de fréquence écrit** (`87f5a18`) : cache, arbitre, moteurs et codeur TMDS raccourcis, sans cycle perdu, tous les bancs justes. **À synthétiser** : `bash mega/essai_gpu/construire.sh`, puis `bash mega/essai_gpu/charger.sh 30`.
 2. **L'IM-1 entier** (`mega/coeur/`) : tout marche en simulation, Irchystem compris. **À synthétiser** : `bash mega/coeur/construire.sh`, puis `bash mega/coeur/charger.sh 30`.
 3. Sur la carte, dans l'ordre : invite du moniteur (UART et écran), clavier, microSD, Irchystem, son, souris.
-4. Suite de référence dans une copie faite par `mega/outils/arbre.sh` (`python3 outils/run_tests_par.py -j N`), en cours le 31/12/2026 (`test_rapide_emu` : 0 échec).
+4. Sur le Mac : `test_fenetre_emu` et `test_im1convert`, les deux tests de la suite de référence qui ne tournent pas sous Linux (§ 4, point 7).
 5. Ensuite seulement : ponts 16 bits à la place du bus de 8 bits (stratégie (b), `rapports/4_liaison_es.md`), deuxième port USB sur J13.
 
 ## 7. Décisions du 30/12/2026
