@@ -29,7 +29,7 @@ Carte : Dock 31005, puce GW5AST-LV138PG484AC1/I0 version **C**. Ne pas retirer l
 | `mega/coeur/` | **L'IM-1 entier dans la puce** : cœur unique, sommet, broches, construction, machine simulée. Voir son `LISEZMOI.md` |
 | `mega/mem/` | Ponts mémoire du CPU et du GPU, arbitre et file entre horloges, devant l'IP DDR3 |
 | `mega/cpu/`, `mega/es/` | Correctifs du CPU et de l'USB, et leurs bancs |
-| `mega/outils/` | `arbre.sh` : version de portage des outils (correctif de l'émulateur) ; `sources.sh` : tout le Verilog de la Mega ; `gowin.sh` : essais de placement |
+| `mega/outils/` | `arbre.sh` : version de portage des outils (correctif de l'émulateur) ; `sources.sh` : tout le Verilog de la Mega ; `gowin.sh` : essais de placement ; `orphelins.py` : origine des clusters orphelins d'une carte SD ou d'une clé (lecture seule) |
 | `mega/test_ddr3/` | Test DDR3 maison : sources, simulation, mesures |
 | `rapports/` | Un rapport par sujet : carte et brochage, primitives et horloges, mémoire, liaison et E/S, OS, trafic du GPU |
 | `prototypes/` | Essais des agents. Code de recherche, **pas à livrer tel quel** ; les `.patch` s'appliquent sur `coeurs/`. Les scripts contiennent des chemins du Mac à adapter |
@@ -40,7 +40,7 @@ Carte : Dock 31005, puce GW5AST-LV138PG484AC1/I0 version **C**. Ne pas retirer l
 - Test DDR3 officiel de Sipeed : réussi.
 - Test DDR3 maison : 1 Go vu, 0 erreur, masques d'octets bons, à 400 MHz sur 32 bits.
 - **GPU de portage, cache, pont, arbitre et DDR3 ensemble** (`mega/essai_gpu/`, 31/12/2026) : en 12,6 min, 808 images 720p justes sur 808, 0 ligne en retard, 117 Go relus sans faute par le CPU de banc. Image juste à l'écran en HDMI 720p.
-- **L'IM-1 entier** (`mega/coeur/`, placement 2r, 31/12/2026) : le moniteur répond, `mt` donne `MT : OK` sur les 8 Mo du CPU, le clavier USB écrit bien, **Irchystem démarre depuis la microSD et affiche son bureau**, la souris USB et le son (prise jack) marchent. `fs_diag15` : 0 écriture fantôme ; `collision.asm` : aucune faute ; compilation dans l'OS et écriture sur la microSD bonnes, système de fichiers jugé sain par macOS.
+- **L'IM-1 entier** (`mega/coeur/`, placement 2r, 31/12/2026) : le moniteur répond, `mt` donne `MT : OK` sur les 8 Mo du CPU, le clavier USB écrit bien, **Irchystem démarre depuis la microSD et affiche son bureau**, la souris USB et le son (prise jack) marchent. `fs_diag15` : 0 écriture fantôme ; `collision.asm` : aucune faute ; compilation dans l'OS et écriture sur la microSD bonnes, système de fichiers jugé sain par macOS. Clé USB lue et écrite (100 000 octets identiques après l'aller-retour).
 
 | Mesure (1 cycle = 10 ns, côté IP) | Valeur |
 |---|---|
@@ -95,7 +95,7 @@ Elle peut écrire le Verilog et le simuler (Icarus Verilog 12 ou plus, Python av
 
 1. **Essai GPU + DDR3 sur la carte** (`mega/essai_gpu/`). La synthèse du 30/12/2026 (Verilog de `a39a0bc`) n'a tenu à aucun placement : `clk_core` entre 60,4 et 68,0 MHz pour 74,25. Le même GPU seul tenait 75,01 : dans une puce plus pleine, les chemins justes ne passent plus. **3e tour de fréquence écrit** (`87f5a18`) : cache, arbitre, moteurs et codeur TMDS raccourcis, sans cycle perdu, tous les bancs justes. **Synthétisé le 31/12/2026 : tous les délais tenus au placement 4r** (`clk_core` 75,94 MHz, + 0,300 ns ; `util` 103,43 MHz, + 0,331 ns), refusé aux 7 autres ; tableau et chemins dans `mega/essai_gpu/LISEZMOI.md`. **Fait : chargé en SRAM le même jour, 0 erreur en 12,6 min, image juste à l'écran, LED V13 clignotante.**
 2. **L'IM-1 entier** (`mega/coeur/`) : tout marche en simulation, Irchystem compris. **Synthétisé le 31/12/2026 : tous les délais tenus au placement 2r** (au pire + 0,954 ns, sur `util` ; `clk_core` 83,08 MHz), 4r refusé ; tableau dans `mega/coeur/LISEZMOI.md`. **Chargé en SRAM le même jour** (`bash mega/coeur/charger.sh 15`) : moniteur, mémoire du CPU, clavier USB, microSD, démarrage d'Irchystem, son et souris justes.
-3. Sur la carte, dans l'ordre : ~~invite du moniteur, clavier, microSD, démarrage d'Irchystem, son, souris~~ (faits le 31/12/2026), ~~collisions de la BSRAM, compilation et écriture sur la microSD~~ (faits aussi), puis **clé USB et essai long**.
+3. Sur la carte, dans l'ordre : ~~invite du moniteur, clavier, microSD, démarrage d'Irchystem, son, souris~~ (faits le 31/12/2026), ~~collisions de la BSRAM, compilation et écriture sur la microSD~~ (faits aussi), ~~clé USB~~ (juste ; **2 clusters orphelins sur la clé à expliquer** : `mega/coeur/LISEZMOI.md`), puis **essai long**.
 4. ~~Sur le Mac (avec Pillow et `ffmpeg`) : `test_fenetre_emu` et `test_im1convert`~~ (justes le 31/12/2026 : § 4, point 7).
 5. Ensuite seulement : ponts 16 bits à la place du bus de 8 bits (stratégie (b), `rapports/4_liaison_es.md`), deuxième port USB sur J13.
 
