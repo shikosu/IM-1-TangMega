@@ -78,7 +78,8 @@ Une ligne déjà dans le cache arrive en 5 cycles au lieu de 9 ; une ligne absen
 | Moniteur : le CPU répond aux commandes | **juste** |
 | `mt` : les 8 Mo de DDR3 du CPU, à travers son cache | **`MT : OK`** |
 | Clavier USB sur le port USB-A soudé | **juste**, le texte tapé s'affiche |
-| microSD, Irchystem, son, souris | à faire |
+| microSD (copie de celle des Tang Nano, FAT32) et démarrage d'Irchystem | **juste**, le bureau s'affiche |
+| Usage de l'OS (Terminal, écriture sur la carte), son, souris | à faire |
 
 ## Synthèse du 31/12/2026 : le placement 2r tient tous les délais
 
@@ -106,4 +107,4 @@ bash mega/coeur/charger.sh 30          # charge en SRAM, puis lit l'UART 30 s
 
 Attendu : l'invite `IM-1 Moniteur v0.2 FAT32` sur l'UART et à l'écran, LED V13 allumée. Premières commandes, dans un terminal série à 115 200 bauds, avec les réponses de la simulation : `r f0a0` → `F0A0: 6F01` (GPU présent), `r f0f0` → `F0F0: 0005` (E/S et GPU prêts), `mt` → `MT : OK` (test des 8 Mo du CPU). Avec une carte microSD qui contient `IRCHYS.IMX`, le bureau arrive tout seul après environ 2 s.
 
-**Pas encore vérifié sur la carte** : microSD, Irchystem, son, souris, clé USB.
+**Pas encore vérifié sur la carte** : écriture sur la microSD, usage prolongé d'Irchystem, son, souris, clé USB.
