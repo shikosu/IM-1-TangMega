@@ -76,7 +76,7 @@ Conséquence : demander et écrire par groupes de paquets voisins. Le prototype 
    - `mkfs.fat` absent : une vingtaine de tests échouent ; installer `dosfstools` et `mtools` ;
    - `test_fenetre_emu` et `test_im1convert` : macOS seulement ;
    - `test_usb_emu` : projette 16 Go en mémoire, refusé par Linux sur une petite machine ;
-   - `tb_cpuvid0_mon` et `tb_cpuvid0_card` : Icarus 12 complète par des octets nuls le nom de fichier choisi par `MON ? "..." : ...`, et le moniteur n'est pas chargé. Avec le nom écrit en clair, `tb_cpuvid0_mon` passe.
+   - `tb_cpuvid0_mon` et `tb_cpuvid0_card` : Icarus 12 complète par des octets nuls le nom de fichier choisi par `MON ? "..." : ...`, et le moniteur n'est pas chargé. Avec le nom écrit en clair, les deux passent (31/12/2026).
 8. **Bancs du GPU** : sans les fichiers `build/verif/*.hex`, certains impriment « OK » sans rien tester. Lancer d'abord les `coeurs/gfx/verif/gen_*.py`.
 
 9. **Attente du CPU par la fenêtre `0xE000`** : limite de 767 cycles du bus. Tout registre ajouté sur le choix du client du cache peut la faire dépasser : contrôler « LATENCE MAXIMALE » dans `tb_g2d54` et dans `tb_g2d720` avec `+cpup=1 +gpa=3`.
