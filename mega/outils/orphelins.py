@@ -4,14 +4,19 @@
 Un cluster orphelin est marque « occupe » dans la FAT, mais aucun fichier ni dossier ne passe par lui. L'outil parcourt toute l'arborescence, puis pour
 chaque chaine orpheline donne : ses numeros, ses 16 premiers octets, l'entree EFFACEE qui commencait la (s'il en reste une), et si son contenu est un
 morceau du fichier de reference. Il montre aussi les clusters de ESSAI.BIN et RETOUR.BIN, et compare les deux copies de la FAT.
-Mac : DEV=$(diskutil info /Volumes/NOM | awk '/Device Node/ {print $3}') ; sudo python3 mega/outils/orphelins.py "$DEV" ~/essai.bin
+Mac : DEV=$(diskutil info /Volumes/NOM | awk '/Device Node/ {print $3}') ; diskutil unmount "$DEV" ; sudo python3 mega/outils/orphelins.py "$DEV" ~/essai.bin ; diskutil mount "$DEV"
+     (macOS refuse de lire directement un disque monte ; ne pas l'ejecter, il disparaitrait)
 Seuls les noms ESSAI.BIN, RETOUR.BIN et ceux lies a un orphelin sont affiches. Image avec MBR : la 1re partition est prise.
 """
-import os, struct, sys
+import errno, os, struct, sys
 
 
 def main():
-    fd = os.open(sys.argv[1], os.O_RDONLY); ref = open(sys.argv[2], 'rb').read() if len(sys.argv) > 2 else b''
+    try: fd = os.open(sys.argv[1], os.O_RDONLY)
+    except OSError as e:
+        if e.errno == errno.EBUSY: raise SystemExit(f'{sys.argv[1]} est monte, macOS refuse sa lecture directe : « diskutil unmount {sys.argv[1]} » (ne pas ejecter), puis relancer')
+        raise SystemExit(f'{sys.argv[1]} : {e.strerror}')
+    ref = open(sys.argv[2], 'rb').read() if len(sys.argv) > 2 else b''
 
     def lire(lba, n):                                   # n secteurs entiers (un disque brut n'accepte que cela), par morceaux de 1 Mo
         d = b''
