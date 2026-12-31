@@ -35,7 +35,7 @@ Autres essais :
 - `prototypes/6_trafic/py/chevauche.py` : 34 listes de triangles, image finale comparée à la SDRAM d'origine ;
 - `sim/attaque/` : trafic aléatoire sur les quatre clients, écrit par un agent indépendant. Voir son `LISEZMOI.md`.
 
-### Résultats sur le 3e tour (Verilog de `87f5a18`, pas encore synthétisé)
+### Résultats sur le 3e tour (Verilog de `87f5a18`)
 
 | Essai (31/12/2026) | Résultat |
 |---|---|
@@ -106,7 +106,7 @@ La marge est mince et dépend du placement. Cette synthèse contient le GPU et l
 | `clk_core` | 63,5 | 68,0 | 60,4 | 62,4 | 74,25 MHz |
 | `util` (horloge de l'IP) | 76,5 | 98,9 | 81,3 | 120,7 | 100 MHz |
 
-D'où le **3e tour** (`87f5a18`), qui reste à synthétiser : décisions des étages S, T et X du cache calculées un cycle plus tôt dans des bascules, deux places de sortie dans l'arbitre (« IP prête » n'entre plus dans le choix), arêtes des triangles, fin de BLIT et codeur TMDS raccourcis. Fonction identique, 0 à 0,1 % de cycles en plus sur 9 opérations élémentaires. La profondeur logique, comparée avec un outil libre, baisse d'environ un quart dans le cache ; cela ne dit pas la fréquence.
+D'où le **3e tour** (`87f5a18`). Synthétisé le 31/12/2026 avec l'IP DDR3 et l'arbitre, il **tient au placement 4 avec duplication des bascules** (75,94 MHz, marge + 0,300 ns), et à aucun placement sans elle : tableau dans `mega/essai_gpu/LISEZMOI.md`. Contenu : décisions des étages S, T et X du cache calculées un cycle plus tôt dans des bascules, deux places de sortie dans l'arbitre (« IP prête » n'entre plus dans le choix), arêtes des triangles, fin de BLIT et codeur TMDS raccourcis. Fonction identique, 0 à 0,1 % de cycles en plus sur 9 opérations élémentaires. La profondeur logique, comparée avec un outil libre, baisse d'environ un quart dans le cache ; cela ne dit pas la fréquence.
 
 Chemins les plus lents du 2e tour :
 - cache : `or_`, `ordy` → `b_veut` → étage X (placements 1 et 2) ;

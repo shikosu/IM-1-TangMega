@@ -83,7 +83,7 @@ Conséquence : demander et écrire par groupes de paquets voisins. Le prototype 
 
 ## 5. Ce qu'une session cloud ne peut pas faire
 
-- Synthétiser : l'IDE Gowin et l'IP DDR3 sont sur le Mac. L'IP n'est pas dans le dépôt, `construire.sh` la lit dans l'IDE.
+- Synthétiser : il faut l'IDE Gowin et l'IP DDR3, installés sur le Mac. L'IP n'est pas dans le dépôt, `construire.sh` la lit dans l'IDE.
 - Charger la carte ou lire son port série.
 - Lire `datasheet/`, resté sur le Mac (PDF de Gowin, 22 Mo).
 
@@ -91,8 +91,8 @@ Elle peut écrire le Verilog et le simuler (Icarus Verilog 12 ou plus, Python av
 
 ## 6. Suite
 
-1. **Essai GPU + DDR3 sur la carte** (`mega/essai_gpu/`). La synthèse du 30/12/2026 (Verilog de `a39a0bc`) n'a tenu à aucun placement : `clk_core` entre 60,4 et 68,0 MHz pour 74,25. Le même GPU seul tenait 75,01 : dans une puce plus pleine, les chemins justes ne passent plus. **3e tour de fréquence écrit** (`87f5a18`) : cache, arbitre, moteurs et codeur TMDS raccourcis, sans cycle perdu, tous les bancs justes. **À synthétiser** : `bash mega/essai_gpu/construire.sh`, puis `bash mega/essai_gpu/charger.sh 30`.
-2. **L'IM-1 entier** (`mega/coeur/`) : tout marche en simulation, Irchystem compris. **À synthétiser** : `bash mega/coeur/construire.sh`, puis `bash mega/coeur/charger.sh 30`.
+1. **Essai GPU + DDR3 sur la carte** (`mega/essai_gpu/`). La synthèse du 30/12/2026 (Verilog de `a39a0bc`) n'a tenu à aucun placement : `clk_core` entre 60,4 et 68,0 MHz pour 74,25. Le même GPU seul tenait 75,01 : dans une puce plus pleine, les chemins justes ne passent plus. **3e tour de fréquence écrit** (`87f5a18`) : cache, arbitre, moteurs et codeur TMDS raccourcis, sans cycle perdu, tous les bancs justes. **Synthétisé le 31/12/2026 : tous les délais tenus au placement 4r** (`clk_core` 75,94 MHz, + 0,300 ns ; `util` 103,43 MHz, + 0,331 ns), refusé aux 7 autres ; tableau et chemins dans `mega/essai_gpu/LISEZMOI.md`. **À charger** : `bash mega/essai_gpu/charger.sh 30`.
+2. **L'IM-1 entier** (`mega/coeur/`) : tout marche en simulation, Irchystem compris. **À synthétiser**, en commençant par la duplication des bascules, qui a aidé `clk_core` à tous les placements de l'essai : `bash mega/coeur/construire.sh 4r 2r 3r 1r`, puis `bash mega/coeur/charger.sh 30`.
 3. Sur la carte, dans l'ordre : invite du moniteur (UART et écran), clavier, microSD, Irchystem, son, souris.
 4. Sur le Mac : `test_fenetre_emu` et `test_im1convert`, les deux tests de la suite de référence qui ne tournent pas sous Linux (§ 4, point 7).
 5. Ensuite seulement : ponts 16 bits à la place du bus de 8 bits (stratégie (b), `rapports/4_liaison_es.md`), deuxième port USB sur J13.
