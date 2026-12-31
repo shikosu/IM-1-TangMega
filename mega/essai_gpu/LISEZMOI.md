@@ -40,9 +40,23 @@ LED V13 : éteinte = démarrage, clignote = tout est juste, fixe = une erreur a 
 
 `hdmi_dir` (K14) est à 1 : correct sur le Dock **31005** seulement. Sur 31002 et 31004, cette broche ne doit pas être pilotée.
 
+## Sur la carte, le 31/12/2026 : 0 erreur en 30 s
+
+Bitstream du placement 4r (synthèse ci-dessous), chargé en SRAM sur le Dock 31005, port série lu pendant 30 s :
+
+| Contrôle | Résultat |
+|---|---|
+| Auto-test du GPU, 8 Mo de DDR3 | juste (`autotest=1`) dès la 1re ligne |
+| Images 1280 × 720 dessinées, relues et comparées au modèle | **32 justes, 0 fausse**, environ une par seconde |
+| Lignes en retard au balayage | 0 |
+| Erreurs du GPU ou lectures sans réponse sur le bus | 0 |
+| Charge du CPU, en même temps | 145 285 120 paquets de 32 octets relus (4,6 Go), **0 faux** ; 4,83 millions de paquets par seconde, soit 154 Mo/s en lecture et autant en écriture |
+
+**Pas encore confirmé** : l'image sur l'écran HDMI et la LED V13. L'image est relue dans la mémoire, donc une panne après elle (codeur TMDS, sérialiseurs, câble) ne se verrait pas sur le port série. Pas d'essai long non plus. Le CPU, l'USB, la microSD et le son ne sont pas dans cet essai.
+
 ## Synthèse du 31/12/2026 : le placement 4r tient tous les délais
 
-Verilog du 3e tour (`87f5a18`, dépôt à `c6b8626`), Gowin V1.9.11.03 Education. **Synthétisé, pas encore chargé sur la carte.** Fréquences en MHz ; marge = période permise − période nécessaire.
+Verilog du 3e tour (`87f5a18`, dépôt à `c6b8626`), Gowin V1.9.11.03 Education. Fréquences en MHz ; marge = période permise − période nécessaire.
 
 | Essai | `clk_core` (74,25) | Marge | `util` (100) | Marge | `clk_pix` (74,25) | `clk_bus` (25,2) | Points en retard | Tient |
 |---|---|---|---|---|---|---|---|---|
@@ -67,7 +81,7 @@ Chemins qui limitent :
 | `f_aller/vide` → `f_aller/vide`, `u_arb/rs` → `vide` | File entre horloges → choix de l'arbitre → même file | Portage |
 | `gwmc_bank_ctrl` | Contrôleur DDR3 (1r seulement) | IP Gowin |
 
-`construire.sh` ne lit que les totaux « setup » et « hold ». Les tables « recovery », « removal » et « minimum pulse width » de `essai.tr` sont à regarder à la main.
+`construire.sh` ne lit que les totaux « setup » et « hold ». Les tables « recovery », « removal » et « minimum pulse width » de `essai.tr` sont à regarder à la main. Pour 4r, elles sont justes : au pire + 4,498 ns, + 0,296 ns et + 1,803 ns. `clk_ser` (371,25 MHz) et `memoire` (400 MHz) n'apparaissent pas dans la dernière : seule la carte peut confirmer les sérialiseurs HDMI.
 
 ## Simulation
 
