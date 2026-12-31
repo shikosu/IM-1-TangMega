@@ -52,7 +52,9 @@ Bitstream du placement 4r (synthèse ci-dessous), chargé en SRAM sur le Dock 31
 | Erreurs du GPU ou lectures sans réponse sur le bus | 0 |
 | Charge du CPU, en même temps | 145 285 120 paquets de 32 octets relus (4,6 Go), **0 faux** ; 4,83 millions de paquets par seconde, soit 154 Mo/s en lecture et autant en écriture |
 
-**Pas encore confirmé** : l'image sur l'écran HDMI et la LED V13. L'image est relue dans la mémoire, donc une panne après elle (codeur TMDS, sérialiseurs, câble) ne se verrait pas sur le port série. Pas d'essai long non plus. Le CPU, l'USB, la microSD et le son ne sont pas dans cet essai.
+**Écran et LED, constatés à l'œil** : l'image s'affiche bien en HDMI 720p, et la LED V13 clignote (tout est juste). C'est la seule preuve pour le codeur TMDS et les sérialiseurs, que le port série ne contrôle pas.
+
+**Pas encore fait** : un essai long. Le CPU, l'USB, la microSD et le son ne sont pas dans cet essai.
 
 ## Synthèse du 31/12/2026 : le placement 4r tient tous les délais
 
@@ -81,7 +83,7 @@ Chemins qui limitent :
 | `f_aller/vide` → `f_aller/vide`, `u_arb/rs` → `vide` | File entre horloges → choix de l'arbitre → même file | Portage |
 | `gwmc_bank_ctrl` | Contrôleur DDR3 (1r seulement) | IP Gowin |
 
-`construire.sh` ne lit que les totaux « setup » et « hold ». Les tables « recovery », « removal » et « minimum pulse width » de `essai.tr` sont à regarder à la main. Pour 4r, elles sont justes : au pire + 4,498 ns, + 0,296 ns et + 1,803 ns. `clk_ser` (371,25 MHz) et `memoire` (400 MHz) n'apparaissent pas dans la dernière : seule la carte peut confirmer les sérialiseurs HDMI.
+`construire.sh` ne lit que les totaux « setup » et « hold ». Les tables « recovery », « removal » et « minimum pulse width » de `essai.tr` sont à regarder à la main. Pour 4r, elles sont justes : au pire + 4,498 ns, + 0,296 ns et + 1,803 ns. `clk_ser` (371,25 MHz) et `memoire` (400 MHz) n'apparaissent pas dans la dernière : les sérialiseurs HDMI ne sont confirmés que par l'image vue à l'écran.
 
 ## Simulation
 
