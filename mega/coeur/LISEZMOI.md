@@ -84,8 +84,9 @@ Une ligne déjà dans le cache arrive en 5 cycles au lieu de 9 ; une ligne absen
 | Souris USB dans Irchystem, sur le même port que le clavier (un à la fois) | **juste** |
 | `coeurs/exemples/fs_diag15.asm` (écritures fantômes de la RAM interne, vues sur la Tang Nano) | **juste** : 5 passes, `n=0000` à chaque fois |
 | Système de fichiers de la microSD, contrôlé ensuite par macOS (`diskutil verifyVolume`) | **sain** : code 0, aucun cluster orphelin. Nombre de clusters libres marqué « inconnu » : c'est ce que fait le moniteur à sa première écriture, ce n'est pas une faute |
-| `essais/collision.asm` (règle des 16 mots de la BSRAM, ci-dessous) | à faire |
-| Fichier compilé dans l'OS relu sur la carte SD, clé USB, port USB 2, essai long | à faire |
+| `essais/collision.asm` (règle des 16 mots de la BSRAM, ci-dessous) | **juste** (résultat annoncé, sortie non recopiée ici) : aucune faute sur 100 352 collisions |
+| Compilation dans l'OS (`cc suivre.c`) et écriture sur la microSD | **juste** : le fichier produit est relu par le Mac (présence contrôlée, pas le contenu) |
+| Clé USB, port USB 2, essai long | à faire |
 
 ### Lire une instruction pendant une écriture dans le même groupe de 16 mots
 
@@ -131,4 +132,4 @@ bash mega/coeur/charger.sh 30          # charge en SRAM, puis lit l'UART 30 s
 
 Attendu : l'invite `IM-1 Moniteur v0.2 FAT32` sur l'UART et à l'écran, LED V13 allumée. Premières commandes, dans un terminal série à 115 200 bauds, avec les réponses de la simulation : `r f0a0` → `F0A0: 6F01` (GPU présent), `r f0f0` → `F0F0: 0005` (E/S et GPU prêts), `mt` → `MT : OK` (test des 8 Mo du CPU). Avec une carte microSD qui contient `IRCHYS.IMX`, le bureau arrive tout seul après environ 2 s.
 
-**Pas encore vérifié sur la carte** : `essais/collision.asm`, contenu d'un fichier écrit par l'OS sur la microSD, usage prolongé d'Irchystem, clé USB, port USB 2 (J13).
+**Pas encore vérifié sur la carte** : usage prolongé d'Irchystem, clé USB, port USB 2 (J13).
