@@ -1,0 +1,57 @@
+--- a/im1_ref.v
++++ b/im1_ref.v
+@@ -1295,7 +1295,11 @@
+             if (tick) bclk <= ~bclk;
+             if (fall) begin
+                 slot <= s_nx;
++`ifdef IM1_DDR
++                ws   <= (s_nx >= 5'd16);                                  // PORTAGE : le PT8211 de la Mega attend WS sans avance d'un bit (rapports/1_carte.md § 5)
++`else
+                 ws   <= (s_nx >= 5'd15) && (s_nx <= 5'd30);
++`endif
+                 din  <= (s_nx == 5'd0) ? nxt16[15] : cur[~s_nx[3:0]];   // bit 15 - (s mod 16)
+             end
+         end
+@@ -3071,6 +3075,17 @@
+     output wire        bus_req_gfx,
+     input  wire        bus_ack_gfx,
+     input  wire        bus_rdy_n_gfx,
++`ifdef IM1_DDR
++    // ---- PORTAGE (Tang Mega 138K) : memoire du CPU, vers l'arbitre de la DDR3 (mega/mem) ; les broches sd_* sont alors a 0 ----
++    input  wire         mem_rst_n, mem_calib,     // domaine clk_pix ; mem_rst_n : mise en marche seulement, jamais le bouton
++    input  wire         mem_uclk, mem_urst_n,     // horloge utilisateur de l'IP
++    output wire         mem_v, mem_we,
++    output wire [17:0]  mem_a,
++    output wire [255:0] mem_d,
++    output wire [31:0]  mem_m,
++    input  wire         mem_re, mem_rv,
++    input  wire [255:0] mem_rd,
++`endif
+     output wire       halted
+ );
+     // ======================= CPU =======================
+@@ -3400,6 +3415,16 @@
+         assign ic_req  = 1'b0;
+         assign ic_addr = 22'd0;
+     end endgenerate
++`ifdef IM1_DDR
++    im1m_pont_cpu u_sdram (
++        .clk(clk_pix), .mrst_n(mem_rst_n), .rst_n(rst_pix_n), .calib(mem_calib),
++        .req(ctrl_req), .req_we(ctrl_we), .req_addr(ctrl_addr), .req_wdata(ctrl_wdata),
++        .busy(sdr_busy), .rdata(sdr_rdata), .init_done(sdr_init),
++        .req_ln(req_ln), .ln_we(ln_we), .ln_n(ln_n), .ln_data(ln_data), .ln_fin(ln_fin),
++        .uclk(mem_uclk), .urst_n(mem_urst_n), .q_v(mem_v), .q_we(mem_we), .q_a(mem_a), .q_d(mem_d), .q_m(mem_m), .q_re(mem_re), .p_rv(mem_rv), .p_rd(mem_rd)
++    );
++    assign {sd_cke, sd_cs_n, sd_ras_n, sd_cas_n, sd_we_n, sd_addr, sd_ba, sd_dqm, sd_dq_o, sd_dq_oe} = 55'd0;
++`else
+     im1r_sdram #(.CLK_HZ(CLK_HZ), .LIGNE(CPU_RAPIDE != 0)) u_sdram (
+         .clk(clk_pix), .rst_n(rst_pix_n),
+         .req(ctrl_req), .req_we(ctrl_we), .req_addr(ctrl_addr), .req_wdata(ctrl_wdata),
+@@ -3409,6 +3434,7 @@
+         .sd_addr(sd_addr), .sd_ba(sd_ba), .sd_dqm(sd_dqm),
+         .sd_dq_i(sd_dq_i), .sd_dq_o(sd_dq_o), .sd_dq_oe(sd_dq_oe)
+     );
++`endif
+     // Récupérateur de lignes de l'image 4 bits : déclenché par la vidéo, lit la SDRAM, remplit le tampon de ligne
+     wire        vf_go, show_l;
+     wire [7:0]  vf_line;

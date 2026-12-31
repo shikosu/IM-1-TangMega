@@ -7,7 +7,7 @@ module tb_essai;
   initial begin forever begin @(negedge tx); #(8680 * 1.5); for (k = 0; k < 8; k = k + 1) begin c[k] = tx; #8680; end if (c == 13) begin $display("%0t us | %0s", $time / 1000000, l); l = 0; end else if (c != 10) l = {l, c}; end end
   initial begin if ($value$plusargs("images=%d", im)); if ($value$plusargs("trop=%d", trop)); force dut.rc = 17'h10000;
     fork begin wait (dut.n_ok + dut.n_faux >= im); #100000; end begin repeat (trop) #1000000; $display("ECHEC : trop long (instruction %0d)", dut.u_seq.pc); end join_any
-    $display("autotest %0d images justes %0d fausses %0d registres %0d retard %0d lien %0d ; CPU %0d lus %0d faux ; ecritures IP %0d violations %0d ; somme %h", dut.autotest, dut.n_ok, dut.n_faux, dut.n_reg, dut.n_tard, dut.n_lien, dut.n_lu, dut.c_faux, dut.u_ddr3.ne, dut.u_ddr3.vio, dut.somme);
-    if (dut.n_ok >= im && dut.autotest == 1 && !dut.faute && dut.c_faux == 0 && dut.n_lu > 100 && dut.u_ddr3.vio == 0) $display("OK essai_top"); else $display("ECHEC essai_top");
+    $display("autotest %0d images justes %0d fausses %0d registres %0d retard %0d lien %0d ; CPU %0d lus %0d faux ; ecritures IP %0d violations %0d ; somme %h", dut.autotest, dut.n_ok, dut.n_faux, dut.n_reg, dut.n_tard, dut.n_lien, dut.n_lu, dut.c_faux, dut.u_ddr3.m.ne, dut.u_ddr3.m.vio, dut.somme);
+    if (dut.n_ok >= im && dut.autotest == 1 && !dut.faute && dut.c_faux == 0 && dut.n_lu > 100 && dut.u_ddr3.m.vio == 0) $display("OK essai_top"); else $display("ECHEC essai_top");
     $finish; end
 endmodule
