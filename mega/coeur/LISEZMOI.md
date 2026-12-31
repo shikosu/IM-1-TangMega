@@ -87,7 +87,7 @@ Une ligne déjà dans le cache arrive en 5 cycles au lieu de 9 ; une ligne absen
 | `essais/collision.asm` (règle des 16 mots de la BSRAM, ci-dessous) | **juste** (résultat annoncé, sortie non recopiée ici) : aucune faute sur 100 352 collisions |
 | Compilation dans l'OS (`cc suivre.c`) et écriture sur la microSD | **juste** : le fichier produit est relu par le Mac (présence contrôlée, pas le contenu) |
 | Clé USB FAT32 de 16 Go : `cp /usb/essai.bin`, puis `cp /sd/essai.bin /usb/retour.bin` | **juste** : 100 000 octets aléatoires partis du Mac et revenus identiques (`cmp`), donc lecture et écriture de la clé et de la microSD |
-| Système de fichiers de cette clé après l'essai | **à éclaircir** : macOS y trouve 2 clusters orphelins. La clé n'avait pas été contrôlée avant. Mêmes commandes sur une clé émulée de même format : 0 orphelin créé, et ceux posés d'avance restent. Origine à chercher avec `../outils/orphelins.py` |
+| Système de fichiers de cette clé après l'essai | **écritures justes** : les deux FAT sont identiques, aucune chaîne fautive, `RETOUR.BIN` a ses 7 clusters. macOS signale 2 clusters orphelins (1927 et 1928), **présents avant l'essai** : le Mac les avait déjà sautés en écrivant le fichier de départ (clusters 1922 à 1926, puis 1929 et 1930), et ils contiennent le début d'un film `IMV2`, pas nos données (`../outils/orphelins.py`). Mêmes commandes sur une clé émulée saine : 0 orphelin |
 | Port USB 2, essai long | à faire |
 
 ### Lire une instruction pendant une écriture dans le même groupe de 16 mots
