@@ -11,7 +11,7 @@
 //
 //  Boutons du Dock : 0 (AA13) reset, 1 (AB13) S1, 2 (Y12) S2. PMOD0 (module PMOD-LEDx8) : les 6 LED de l'IM-1, puis « horloges stables » et « DDR3 prete ».
 //  LED V13 : allumee = DDR3 prete et CPU en marche ; clignote = CPU arrete (HALT) ; eteinte = demarrage.
-//  Son : prise jack (PT8211 + ampli, commande active a 0). USB : port 1 = USB-A soude (interrupteur SW4 sur FPGA), port 2 = emplacement libre a cote.
+//  Son : prise jack (PT8211 + ampli, commande active a 0). USB : port 1 = USB-A soude (interrupteur SW4 sur FPGA), port 2 = J13 (broches 14 D+, 13 D-, avec 15 kohms vers la masse), plus tard.
 // =============================================================================
 module mega_top #(parameter integer SELFTEST_WORDS = 2_097_152, parameter integer USB_MS_TICKS = 48000, parameter integer REBOND = 17) (
     input  wire        clk50,                          // V22

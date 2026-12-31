@@ -25,7 +25,8 @@ IO_LOC  "usb1_dp" H13;
 IO_PORT "usb1_dp" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
 IO_LOC  "usb1_dm" G13;
 IO_PORT "usb1_dm" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
-IO_LOC  "usb2_dp" M15;
-IO_PORT "usb2_dp" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
-IO_LOC  "usb2_dm" M16;
-IO_PORT "usb2_dm" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+// port USB 2 : J13 broches 14 (D+) et 13 (D-), decision du 30/12/2026 ; tirage bas interne pour que « rien de branche » soit vu (une prise demande en plus 15 kohms par fil)
+IO_LOC  "usb2_dp" A15;
+IO_PORT "usb2_dp" IO_TYPE=LVCMOS33 PULL_MODE=DOWN DRIVE=8 BANK_VCCIO=3.3;
+IO_LOC  "usb2_dm" A16;
+IO_PORT "usb2_dm" IO_TYPE=LVCMOS33 PULL_MODE=DOWN DRIVE=8 BANK_VCCIO=3.3;

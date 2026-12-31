@@ -32,9 +32,15 @@ MUTANTS = [
 VARIANTES = {
  "M1": [("~|wqn[3:2] & ~|vqn[3:2];", "(wqn <= 4'd5) & (vqn <= 4'd5);")],
  "M2": [("(vqn == 0) & ~w1 & ~w2 & ~w3;", "(vqn == 0) & ~w1 & ~w2;")],
- "M3": [("(p_w ? (rdo == 10'd0 && place_w) : 1'b1)", "(p_w ? (place_w) : 1'b1)"), ("(rdo == 10'd0 && place_w && vq_fini)", "(place_w && vq_fini)")],
+ "M3": [("(p_w ? (rdo == 10'd0 && place_w) : 1'b1)", "(p_w ? (place_w) : 1'b1)"), ("(rdo == 10'd0 && place_w && vq_fini)", "(place_w && vq_fini)"), ("(rdo[9:1] == 9'd0) & (~rdo[0] | lv) & place_w", "place_w")],
  "M4": [("(tv & x_go & (xs == ts))", "1'b0")],
  "M8": [("((besoin & ~e0[TW +: 16]) == 16'd0), ok1 = e1[TW+17] | ((besoin & ~e1[TW +: 16]) == 16'd0)", "((besoin & e0[TW +: 16]) != 16'd0), ok1 = e1[TW+17] | ((besoin & e1[TW +: 16]) != 16'd0)")],
+ # 3e tour de frequence (30/12/2026) : decisions calculees un etage plus tot
+ "M5": [("lk0_n = tl0[TW+18] & (tl0[TW+16] | (|pin0_n)), lk1_n = tl1[TW+18] & (tl1[TW+16] | (|pin1_n));", "lk0_n = tl0[TW+18] & tl0[TW+16], lk1_n = tl1[TW+18] & tl1[TW+16];")],
+ "M6": [("lk0_n = tl0[TW+18] & (tl0[TW+16] | (|pin0_n)), lk1_n = tl1[TW+18] & (tl1[TW+16] | (|pin1_n));", "lk0_n = tl0[TW+18] & (|pin0_n), lk1_n = tl1[TW+18] & (|pin1_n);")],
+ "M9": [("sc_wb = (op == O_SC) & (h1 ? sal1 : (h0 & sal0));", "sc_wb = 1'b0;")],
+ "M14": [("gel  = opx & (~y_fin | b_pre);", "gel  = opx & ~rempl & (~y_fin | b_pre);")],
+ "N1": [("if (p_libre) begin p_c <= gp;", "begin p_c <= gp;")],
  "E1": [("wire memes = |mm;", "wire memes = 1'b0;")],
  "E3": [("assign i_r = ~kv;", "assign i_r = 1'b1;")],
 }
