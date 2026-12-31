@@ -75,7 +75,10 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     end
     // ---------------- demandes de lecture en vol vers la memoire : {balayage, ensemble, voie} ----------------
     reg  [LS+1:0] vf [0:63]; reg [5:0] vfw, vfr; reg [6:0] vfn;
-    wire [LS+1:0] vh = vf[vfr];
+    // vh : la plus ancienne demande, dans une bascule (elle est rangee bien avant que sa donnee revienne) ; vf_nz : il y en a une (un cycle de retard, meme raison)
+    reg  [LS+1:0] vh; reg vf_nz; wire [5:0] vfr1 = vfr + 6'd1;
+    always @(posedge clk) vh <= r_r ? vf[vfr1] : vf[vfr];
+    always @(posedge clk or negedge rst_n) if (!rst_n) vf_nz <= 1'b0; else vf_nz <= (vfn != 7'd0);
     // ---------------- file d'ordre des lignes a rendre aux clients 1-3 ----------------
     reg  [NQ-1:0] ov, ordy; reg [LS:0] oa [0:NQ-1]; reg [2:0] of_ [0:NQ-1], ol [0:NQ-1]; reg [1:0] oc [0:NQ-1];
     reg  [OQ-1:0] ow, or_; reg [OQ:0] on;
@@ -87,6 +90,7 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     localparam [1:0] F_ID = 0, F_WR = 1, F_RD = 2, F_FL = 3;
     reg  [1:0]  fs, fp;                            // etat, client servi
     reg  [20:0] fa; reg [8:0] fn;                  // mot courant, mots restants
+    reg          lv;                               // un mot de lecture sort ce cycle
     reg  [9:0]  rdo;                               // mots de lecture pas encore rendus
     reg  [15:0] fc; reg [1:0] fm; reg ffirst;
     reg         w1, w1l; reg [20:0] w1a; reg [1:0] w1p;                                // mot demande : c_wreq = 1 pendant ce cycle
@@ -111,8 +115,15 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     wire        prend = ~p_v & gany & init_done & ((fs == F_ID) | (fn[8:3] == 6'd0));
     // Une ecriture attend aussi que le 2e plan des ecritures doubles d'avant soit dans le cache : l'etage S sert wq avant vq, elle passerait devant (faute F1 de sim/attaque).
     wire        vq_fini = (vqn == 4'd0) & ~(w1 & w1d) & ~(w2 & w2d) & ~(w3 & w3d);
-    wire        pick = (fs == F_ID) & p_v & (p_w ? (rdo == 10'd0 && place_w && vq_fini) : 1'b1);
-    always @(posedge clk) if (~p_v) begin p_c <= gp; p_w <= gw; p_d2 <= gd2; p_f <= gf; p_a <= ga; p_n <= gn; p_a2 <= d2_a; p_fc <= f_c; p_fm <= f_m; end
+    // ecr_ok : une ecriture peut commencer au prochain cycle ; calcule un cycle avant. Sans danger : une lecture ne peut pas s'intercaler (p_v retombe apres chaque depart),
+    // un mot de plus en route tient dans les 8 places des files, et la fin d'une ecriture double est attendue par ~(fs == F_WR & fd).
+    reg         ecr_ok; always @(posedge clk or negedge rst_n) if (!rst_n) ecr_ok <= 1'b0;
+        else ecr_ok <= (rdo[9:1] == 9'd0) & (~rdo[0] | lv) & place_w & vq_fini & ~(fs == F_WR & fd);
+    wire        pick = (fs == F_ID) & p_v & (~p_w | ecr_ok);
+    wire [9:0]  nlg_p = {1'b0, p_n} + {7'd0, p_a[2:0]} + 10'd7;                     // [8:3] : lignes de cache de la demande (33 au plus)
+    reg         p_libre /* synthesis syn_preserve = 1 */;                          // copie de ~p_v, pour les autorisations des bascules p_*
+    always @(posedge clk or negedge rst_n) if (!rst_n) p_libre <= 1'b1; else p_libre <= prend ? 1'b0 : pick ? 1'b1 : ~p_v;
+    always @(posedge clk) if (p_libre) begin p_c <= gp; p_w <= gw; p_d2 <= gd2; p_f <= gf; p_a <= ga; p_n <= gn; p_a2 <= d2_a; p_fc <= f_c; p_fm <= f_m; end
     // ---------------- balayage ----------------
     reg  [255:0] sf [0:31]; reg [4:0] sfw, sfr; reg [5:0] sfn, sfres;                // FIFO de paquets ; sfres : places reservees
     reg          ss; reg [17:0] sl; reg [5:0] sn;                                   // rafale en cours de demande
@@ -136,17 +147,20 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     reg          y_w, y_r, y_c; reg [17:0] y_wa, y_ra; reg [15:0] y_m; reg [LS+1:0] y_t; reg [255:0] y_d; reg y_k;     // y_k : la donnee a ecrire est dans y_d (sinon qb)
     wire         y_libre = ~m_v | m_r;                                              // le registre de sortie peut etre charge ce cycle
     wire         y_fin = (~y_w & ~y_r) | (y_libre & (y_w ^ y_r));                   // Y sera vide au cycle suivant
-    wire         fr_v  = r_v & (vfn != 0) & ~vh[LS+1];
+    wire         fr_v  = r_v & vf_nz & ~vh[LS+1];
     // ---- S : choix ----
     reg          tv, tq2, q2; reg [2:0] top, op; reg [17:0] txl, xl;                 // etages T et X ; op : ce que X fait ce cycle (O_NO : rien), sort d'une bascule
     reg  [2:0]   op_s; reg [17:0] xl_s; reg q2_s;
     wire         vol_ok = (vfn < 7'd60);
-    wire         tR = tv & (top == O_RD | top == O_FL), xR = (op == O_RD | op == O_FL);
-    wire [1:0]   kR = {1'b0, tR} + {1'b0, xR}, kS = {1'b0, tv & top == O_SC} + {1'b0, op == O_SC}, kH = {1'b0, tv & top == O_HI} + {1'b0, op == O_HI};
-    wire [1:0]   kW = {1'b0, tv & top == O_WR & ~tq2} + {1'b0, op == O_WR & ~q2}, kV = {1'b0, tv & top == O_WR & tq2} + {1'b0, op == O_WR & q2};
-    wire         kF = (tv & top == O_FR) | (op == O_FR);
+    // Operations de chaque source deja en T (t*) et en X (x*) : R lecture ou constante, S balayage, W file wq, V file vq, H prechargement, F retour. Bascules chargees et
+    // videes avec tv et op (avant : decodees ici, chemin q2 -> tv de la synthese du 30/12/2026).
+    reg          tR, tS, tW, tV, tH, tF, xR, xS, xW, xV, xH, xF;
+    wire [1:0]   kR = {1'b0, tR} + {1'b0, xR}, kS = {1'b0, tS} + {1'b0, xS}, kH = {1'b0, tH} + {1'b0, xH};
+    wire [1:0]   kW = {1'b0, tW} + {1'b0, xW}, kV = {1'b0, tV} + {1'b0, xV};
+    wire         kF = tF | xF;
     wire [9:0]   fz = {1'b0, fn} + {7'd0, fa[2:0]};                                  // mots jusqu'a la fin, depuis le debut de la ligne
-    wire         enc = (kR == 2'd0) | (kR == 2'd1 & fz > 10'd8) | (kR == 2'd2 & fz > 10'd16);
+    reg  [5:0]   nlg;                                                                // lignes de cache encore a traiter par la lecture ou la constante en cours
+    wire         enc = (|nlg[5:2]) | (nlg[1:0] > kR);                                // il en reste au-dela de celles qui sont en T et en X (evite l'addition fn + fa)
     wire         pret_w = (wqn == 0) & (vqn == 0) & ~w1 & ~w2 & ~w3;
     wire [2:0]   wqk = wqr + {1'b0, kW}, vqk = vqr + {1'b0, kV};
     always @* begin
@@ -168,20 +182,19 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     wire [TW-1:0] xt = xl[17:LS];
     // ---- T : etiquettes, lignes attendues par la file d'ordre, voie la plus ancienne ----
     wire [TW+18:0] tl0 = t0[ts0], tl1 = t1[ts1];
-    reg  [TW+18:0] e0, e1; reg [3:0] pin0, pin1; reg lruq, sal0, sal1, fer0, fer1;   // pin : 4 groupes de 4 lignes attendues ; sal : a recopier ; fer : remplissage en cours
+    reg  [TW+18:0] e0, e1; reg lruq, sal0, sal1, lk0, lk1, vlk;                      // sal : a recopier ; lk : voie fermee ; vlk : les deux le sont
     reg  [3:0]   pin0_n, pin1_n; always @* begin pin0_n = 0; pin1_n = 0; for (k = 0; k < NQ; k = k + 1) if (ov[k] && oa[k][LS:1] == ts) begin if (oa[k][0]) pin1_n[k & 3] = 1'b1; else pin0_n[k & 3] = 1'b1; end end
+    // voie fermee : remplissage attendu, ou ligne attendue par la file d'ordre. Calcule en T (avant : en X, trop long)
+    wire         lk0_n = tl0[TW+18] & (tl0[TW+16] | (|pin0_n)), lk1_n = tl1[TW+18] & (tl1[TW+16] | (|pin1_n));
     wire         gel, rate, tue;                                                     // X attend (T aussi) ; X jete ; T jete
-    always @(posedge clk) if (~gel | rate) begin e0 <= tl0; e1 <= tl1; pin0 <= pin0_n; pin1 <= pin1_n; lruq <= lru[tsl]; sal0 <= tl0[TW+18] & (|tl0[TW +: 16]); sal1 <= tl1[TW+18] & (|tl1[TW +: 16]); fer0 <= tl0[TW+18] & tl0[TW+16]; fer1 <= tl1[TW+18] & tl1[TW+16]; end
+    always @(posedge clk) if (~gel | rate) begin e0 <= tl0; e1 <= tl1; lk0 <= lk0_n; lk1 <= lk1_n; vlk <= lk0_n & lk1_n; lruq <= lru[tsl]; sal0 <= tl0[TW+18] & (|tl0[TW +: 16]); sal1 <= tl1[TW+18] & (|tl1[TW +: 16]); end
     // comparaison des etiquettes faite en T, dans le meme cycle que leur lecture : X part de deux bascules
     reg          h0, h1; always @(posedge clk) if (~gel | rate) begin h0 <= tl0[TW+18] & (tl0[TW-1:0] == txl[17:LS]); h1 <= tl1[TW+18] & (tl1[TW-1:0] == txl[17:LS]); end
     wire         hit = h0 | h1;
     wire [TW+18:0] eh = h1 ? e1 : e0;
     wire         eF = eh[TW+17], eP = eh[TW+16]; wire [15:0] eD = eh[TW +: 16];
-    // voie fermee : remplissage attendu, ou ligne attendue par la file d'ordre
-    wire         lk0 = fer0 | (e0[TW+18] & (|pin0)), lk1 = fer1 | (e1[TW+18] & (|pin1));
     wire         vp = ~e0[TW+18] ? 1'b0 : ~e1[TW+18] ? 1'b1 : lruq;
     wire         vw = vp ? ~lk1 : lk0;                                              // la voie preferee, sinon l'autre
-    wire         vlk = lk0 & lk1;
     wire [TW+18:0] ev = vw ? e1 : e0;
     wire         v_sale = vw ? sal1 : sal0;
     // demi-mots demandes par une lecture ou par une ecriture constante : calcules en T. La ligne qui est en T est la suivante si X en sert deja une.
@@ -207,19 +220,30 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     wire         b_veut;                                                            // l'etage de sortie veut le port B
     // X attend des que Y ou le port B est pris, sans chercher si l'operation en aura besoin (sauf un retour de remplissage, qui ne s'en sert jamais). Un cycle est perdu
     // de temps en temps, mais l'autorisation d'avancer ne depend plus ni de « ligne complete ? » ni de la voie a evincer : c'etaient les chemins les plus longs.
-    assign       gel  = (op != O_NO) & (op != O_FR) & (~y_fin | b_veut);
-    assign       rate = neuf & vlk;
-    wire         x_go = (op != O_NO) & ~rate & ~gel;
+    reg          b_pre;                                                              // la sortie des lectures va prendre le port B (voir plus bas)
+    // Decodages de op, dans des bascules chargees et videes avec lui : opv = op != O_NO ; opx = ni O_NO ni O_FR ; opa = lecture, ecriture ou constante partielle (il lui
+    // faut une voie) ; derx = derniere ligne d'une lecture ou d'une ecriture constante.
+    reg          opv, opx, opa, derx;
+    assign       gel  = opx & (~y_fin | b_pre);
+    assign       rate = opa & vlk & ~h0 & ~h1;                                       // = neuf & vlk
+    wire         x_go = opv & ~rate & ~gel;
     assign       tue  = rate | (tv & x_go & (xs == ts));
+    wire         op_k = ~tv | tue | (top == O_HI & h_v);                             // rien n'entre en X (tv = 1 : top n'est jamais O_NO)
     wire         xw = hit ? h1 : vw;
     wire [15:0]  xm = (op == O_WR) ? (q2 ? vq_m[vqr] : wq_m[wqr]) : fl_m;
-    assign       r_r = r_v & ((vfn != 0) & (vh[LS+1] ? 1'b1 : (op == O_FR)));
+    assign       r_r = r_v & vf_nz & (vh[LS+1] | (op == O_FR));
     // ================= etage de sortie (lectures des clients 1-3) =================
     reg          q1v; reg [2:0] q1f, q1l; reg [1:0] q1c;                             // lecture du port B au cycle d'avant : la ligne est dans qb
-    reg          lv; reg [255:0] lr; reg [2:0] li, ll; reg [1:0] lc;                 // ligne en cours de sortie
+    reg [255:0] lr; reg [2:0] li, ll; reg [1:0] lc;                 // ligne en cours de sortie
     reg          nv; reg [255:0] nr; reg [2:0] nf, nl; reg [1:0] nc;                 // ligne suivante
     wire         fin_l = lv & (li == ll);
-    assign       b_veut = (on != 0) & ordy[or_] & ~q1v & ~nv & ~(y_w & ~y_k);        // la donnee qb de Y ne doit pas etre ecrasee
+    // b_pre : au prochain cycle, la ligne en tete de la file d'ordre sera lisible et la sortie pourra la prendre. Calcule un cycle avant, pour que la decision de bloquer X
+    // parte d'une bascule. Deux raccourcis evitent de perdre ce cycle : lecture reussie dans une file vide, et remplissage attendu qui vient d'etre ecrit (fr_d).
+    // Rien n'est lu au cycle qui suit un retour de remplissage (op = O_FR) : c'est celui ou ar_we ecrit la ligne, et lire le meme mot de BSRAM est interdit (UG300).
+    wire         tete_n = (op != O_FR) & ((ov[or_] & (ordy[or_] | (fr_d & (oa[or_] == fr_l)))) | (x_go & (op == O_RD) & r_ok & (on == 0)));
+    wire         nv_n   = (~lv | fin_l) ? (nv & q1v) : (nv | q1v);                   // nv au prochain cycle
+    always @(posedge clk or negedge rst_n) if (!rst_n) b_pre <= 1'b0; else b_pre <= tete_n & ~b_veut & ~nv_n;
+    assign       b_veut = b_pre & ~(y_w & ~y_k);                                     // la donnee qb de Y ne doit pas etre ecrasee
     always @* begin
         b_re = 0; b_a = b_veut ? oa[or_] : {xs, sc_wb ? h1 : vw};
         if (b_veut) b_re = 1;
@@ -251,7 +275,10 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
         if (op == O_FR) begin tn = vh[0] ? e1 : e0; tn[TW+17] = 1'b1; tn[TW+16] = 1'b0; end
         else begin if (rempl) tn[TW+16] = 1'b1; if (is_w) tn[TW +: 16] = tn[TW +: 16] | xm; end
     end
-    wire       t_we = ini[LS] ? ((op == O_FR) | (x_go & (rempl | is_w | neuf))) : 1'b1;
+    // l'etiquette est ecrite des que l'operation avance, meme inchangee : inutile d'attendre « ligne complete ? ». Sauf : balayage, ligne constante directe,
+    // prechargement sans voie libre.
+    wire       t_x  = (op == O_RD) | (op == O_WR) | ((op == O_FL) & (hit | f_part0)) | ((op == O_HI) & (hit | ~vlk));
+    wire       t_we = ini[LS] ? ((op == O_FR) | (x_go & t_x)) : 1'b1;
     wire       t_w  = (op == O_FR) ? vh[0] : xw;
     always @(posedge clk) begin
         if (t_we & (~ini[LS] | ~t_w)) t0[ini[LS] ? xs : ini[LS-1:0]] <= ini[LS] ? tn : {(TW+19){1'b0}};
@@ -260,7 +287,7 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
     end
     assign repos = (fs == F_ID) & ~p_v & ~w1 & ~w2 & ~w3 & (wqn == 0) & (vqn == 0) & (on == 0) & (vfn == 0) & ~y_w & ~y_r & ~m_v & ~ar_we & (hn == 0);
     always @(posedge clk or negedge rst_n) if (!rst_n) begin
-        ini <= 0; init_done <= 0; fr_d <= 1'b0; fr_l <= 0; tv <= 1'b0; top <= O_NO; op <= O_NO; txl <= 18'd0; ts0 <= 0; ts1 <= 0; tsl <= 0; xl <= 18'd0; tq2 <= 1'b0; q2 <= 1'b0; c_ack <= 0; c_wreq <= 0; c_rvalid <= 0; fs <= F_ID; p_v <= 1'b0; res1 <= 3'd0; ns1 <= 3'd0; fp <= 0; fa <= 0; fn <= 0; rdo <= 0; fc <= 0; fm <= 0; ffirst <= 0;
+        ini <= 0; init_done <= 0; fr_d <= 1'b0; fr_l <= 0; tv <= 1'b0; top <= O_NO; op <= O_NO; opv <= 1'b0; opx <= 1'b0; opa <= 1'b0; derx <= 1'b0; nlg <= 6'd0; {tR, tS, tW, tV, tH, tF, xR, xS, xW, xV, xH, xF} <= 12'd0; txl <= 18'd0; ts0 <= 0; ts1 <= 0; tsl <= 0; xl <= 18'd0; tq2 <= 1'b0; q2 <= 1'b0; c_ack <= 0; c_wreq <= 0; c_rvalid <= 0; fs <= F_ID; p_v <= 1'b0; res1 <= 3'd0; ns1 <= 3'd0; fp <= 0; fa <= 0; fn <= 0; rdo <= 0; fc <= 0; fm <= 0; ffirst <= 0;
         w1 <= 0; w1l <= 0; w1a <= 0; w1p <= 0; w2 <= 0; w2l <= 0; w2a <= 0; w2p <= 0; w3 <= 0; w3l <= 0; w3a <= 0; w3d <= 0; w3b <= 0; wa_nz <= 1'b0; va_nz <= 1'b0; wa_m <= 0; fd <= 0; fb <= 0; w1d <= 0; w2d <= 0; w1b <= 0; w2b <= 0; va_m <= 0; vqw <= 0; vqr <= 0; vqn <= 0; wqw <= 0; wqr <= 0; wqn <= 0; ov <= 0; ordy <= 0; ow <= 0; or_ <= 0; on <= 0; vfw <= 0; vfr <= 0; vfn <= 0;
         ss <= 0; sl <= 0; sn <= 0; smw <= 0; smr <= 0; smn <= 0; so <= 0; sow <= 0; son <= 0; sfw <= 0; sfr <= 0; sfn <= 0; sfres <= 0; hn <= 0; hl <= 0; ha0 <= 0; ha1 <= 0; hs0 <= 0; hs1 <= 0; hw <= 0; hr0 <= 0; hr1 <= 0; he <= 0; hp <= 0; hav0 <= 0; hav1 <= 0; hk <= 0; hmax <= 13'sd8;
         y_w <= 0; y_r <= 0; y_k <= 0; m_v <= 0; m_we <= 0; q1v <= 0; lv <= 0; nv <= 0; li <= 0; ll <= 0; lc <= 0; c_rdata <= 0; c_rdata0 <= 0;
@@ -273,7 +300,7 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
         if (prend & (gp != 2'd1)) ns1 <= 3'd0; else if (pick & p_w & (p_c == 2'd1) & (ns1 != 3'd3)) ns1 <= ns1 + 3'd1;
         if (pick & p_w & (p_c == 2'd1) & (ns1 != 3'd3)) res1 <= 3'd5; else if (res) res1 <= res1 - 3'd1;
         if (pick) begin
-            fp <= p_c; fa <= p_a; fn <= p_n; ffirst <= 1'b1;
+            fp <= p_c; fa <= p_a; fn <= p_n; ffirst <= 1'b1; nlg <= nlg_p[8:3];
             if (p_f) begin fs <= F_FL; fc <= p_fc; fm <= p_fm; end
             else if (p_w) begin c_wreq[p_c] <= 1'b1; fa <= p_a + 21'd1; fn <= p_n - 9'd1; if (p_n != 9'd1) fs <= F_WR; w1 <= 1'b1; w1a <= p_a; w1p <= p_c; w1l <= (p_n == 9'd1); fd <= p_d2; w1d <= p_d2; w1b <= p_a2; fb <= p_a2 + 21'd1; end
             else fs <= F_RD;
@@ -287,17 +314,19 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
         if (w3) begin wa_m <= w_fin ? 16'd0 : wm_n; wa_nz <= ~w_fin & (wa_nz | w3_nz); end
         wqw <= wqw + {2'd0, wq_push}; wqr <= wqr + {2'd0, wq_pop}; wqn <= wqn + wq_push - wq_pop;
         // ---- lecture : une ligne par cycle ----
+        if (op == O_RD) begin oa[ow] <= {xs, xw}; of_[ow] <= rf; ol[ow] <= rl; oc[ow] <= fp; end    // place libre (ov[ow] = 0) : ecrite sans attendre x_go
         if (x_go & op == O_RD) begin
-            fa <= {fa[20:3] + 18'd1, 3'd0}; fn <= fn - {5'd0, rn_}; if (der) fs <= F_ID;
-            oa[ow] <= {xs, xw}; of_[ow] <= rf; ol[ow] <= rl; oc[ow] <= fp; ow <= ow + 1'b1;
+            fa <= {fa[20:3] + 18'd1, 3'd0}; fn <= fn - {5'd0, rn_};
+            ow <= ow + 1'b1;
         end
-        if (x_go & op == O_FL) begin fa <= {fa[20:3] + 18'd1, 3'd0}; fn <= fn - {5'd0, rn_}; ffirst <= 1'b0; if (der) fs <= F_ID; end
+        if (x_go & op == O_FL) begin fa <= {fa[20:3] + 18'd1, 3'd0}; fn <= fn - {5'd0, rn_}; ffirst <= 1'b0; end
+        if (x_go & derx) fs <= F_ID;
+        if (x_go & xR) nlg <= nlg - 6'd1;
         rdo <= rdo + ((pick & ~p_w) ? {1'b0, p_n} : 10'd0) - {9'd0, lv};
         fr_d <= (op == O_FR); fr_l <= vh[LS:0];
         for (i = 0; i < NQ; i = i + 1) begin
             if (x_go && op == O_RD && ow == i) begin ov[i] <= 1'b1; ordy[i] <= r_ok; end
-            else if (op == O_FR && ov[i] && oa[i] == vh[LS:0]) ordy[i] <= 1'b0;       // sa ligne est ecrite au cycle suivant (ar_we) : meme deja prete (par ses bits D),
-            else if (fr_d && ov[i] && oa[i] == fr_l) ordy[i] <= 1'b1;                 // elle attend 2 cycles, sinon lecture et ecriture du meme mot de BSRAM
+            else if (fr_d && ov[i] && oa[i] == fr_l) ordy[i] <= 1'b1;
             if (b_veut && or_ == i) ov[i] <= 1'b0;
         end
         if (b_veut) or_ <= or_ + 1'b1;
@@ -306,14 +335,15 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
         q1v <= b_veut; if (b_veut) begin q1f <= of_[or_]; q1l <= ol[or_]; q1c <= oc[or_]; end
         if (lv) begin c_rvalid[lc] <= 1'b1; c_rdata <= lr[32*li +: 32]; li <= li + 3'd1; end
         if (~lv | fin_l) begin
-            if (nv) begin lv <= 1'b1; lr <= nr; li <= nf; ll <= nl; lc <= nc; nv <= q1v; if (q1v) begin nr <= qb; nf <= q1f; nl <= q1l; nc <= q1c; end end
+            if (nv) begin lv <= 1'b1; lr <= nr; li <= nf; ll <= nl; lc <= nc; nv <= q1v; end
             else if (q1v) begin lv <= 1'b1; lr <= qb; li <= q1f; ll <= q1l; lc <= q1c; end
             else lv <= 1'b0;
-        end else if (q1v) begin nv <= 1'b1; nr <= qb; nf <= q1f; nl <= q1l; nc <= q1c; end
+        end else if (q1v) nv <= 1'b1;
+        if (q1v) begin nr <= qb; nf <= q1f; nl <= q1l; nc <= q1c; end                  // nv dit si cette reserve compte
         // ---- balayage ----
         if (s_pick) begin c_ack[0] <= 1'b1; ss <= 1'b1; sl <= sa0[20:3]; sn <= s_nl[5:0]; sm[smw] <= {sa0[2:0], sl0}; smw <= smw + 2'd1; end
         if (x_go & op == O_SC) begin sl <= sl + 18'd1; sn <= sn - 6'd1; if (sn == 6'd1) ss <= 1'b0; end
-        if (r_v & (vfn != 0) & vh[LS+1]) begin sf[sfw] <= r_d; sfw <= sfw + 5'd1; end
+        if (r_v & vf_nz & vh[LS+1]) begin sf[sfw] <= r_d; sfw <= sfw + 5'd1; end
         if (~so & (smn != 0)) begin so <= 1'b1; {sow, son} <= sm[smr]; smr <= smr + 2'd1; end
         if (so & (sfn != 0)) begin
             c_rvalid[0] <= 1'b1; c_rdata0 <= sf[sfr][32*sow +: 32]; sow <= sow + 3'd1; son <= son - 9'd1;
@@ -321,17 +351,20 @@ module im1gfx_memc #(parameter integer LS = 8, parameter integer OQ = 4, paramet
             if (son == 9'd1) so <= 1'b0;
         end
         smn <= smn + s_pick - (~so & (smn != 0));
-        sfn <= sfn + (r_v & (vfn != 0) & vh[LS+1]) - (so & (sfn != 0) & (son == 9'd1 | sow == 3'd7));
+        sfn <= sfn + (r_v & vf_nz & vh[LS+1]) - (so & (sfn != 0) & (son == 9'd1 | sow == 3'd7));
         sfres <= sfres + (x_go & op == O_SC) - (so & (sfn != 0) & (son == 9'd1 | sow == 3'd7));
         // ---- enchainement S, T, X ----
         // Nouveau descripteur (h_v) : les prechargements de l'ancien qui sont en S et en T sont jetes ici, a l'entree des bascules. Celui qui est en X se finit
         // (il ne fait que charger une ligne de trop). h_v n'entre donc plus dans la logique de X (chemin C).
         if (~gel | rate) begin
-            op <= (tv & ~tue & ~(top == O_HI & h_v)) ? top : O_NO; xl <= txl; q2 <= tq2;
+            op <= op_k ? O_NO : top; opv <= ~op_k; opx <= ~op_k & (|top[2:1]); opa <= ~op_k & ((top == O_RD) | (top == O_WR) | ((top == O_FL) & ~(&flm_n)));
+            derx <= der_n & ((top == O_RD) | (top == O_FL)); xl <= txl; q2 <= tq2;
+            {xR, xS, xW, xV, xH, xF} <= op_k ? 6'd0 : {tR, tS, tW, tV, tH, tF};
+            {tR, tS, tW, tV, tH, tF} <= tue ? 6'd0 : {op_s == O_RD | op_s == O_FL, op_s == O_SC, op_s == O_WR & ~q2_s, op_s == O_WR & q2_s, op_s == O_HI & ~h_v, op_s == O_FR};
             tv <= (op_s != O_NO) & ~tue & ~(op_s == O_HI & h_v); top <= op_s; txl <= xl_s; ts0 <= xl_s[LS-1:0]; ts1 <= xl_s[LS-1:0]; tsl <= xl_s[LS-1:0]; tq2 <= q2_s;
         end else if (h_v) begin                                                      // X attend : les prechargements de l'ancien descripteur sont jetes sur place
-            if (op == O_HI) op <= O_NO;
-            if (top == O_HI) tv <= 1'b0;
+            if (op == O_HI) begin op <= O_NO; opv <= 1'b0; opx <= 1'b0; xH <= 1'b0; end
+            if (top == O_HI) begin tv <= 1'b0; tH <= 1'b0; end
         end
         // ---- indices ----
         if (op == O_HI & x_go) begin hl <= hl + 18'd1; hn <= hn - 8'd1; end
