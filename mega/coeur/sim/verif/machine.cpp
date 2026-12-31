@@ -70,5 +70,6 @@ int main(int argc, char **argv) {
                 if (d >= vu + 100) { vu = d; printf("[%.0f ms : pc %04X, %d secteurs lus, %d ecrits, %d images, LED %02X%s, violations %u]\n", d, t->pc, sd.lect, sd.ecr, ec.images, t->leds, t->halted ? ", HALT" : "", t->violations); fflush(stdout); }
                 if (t->halted && ++hl > 2000) { printf("[HALT a %.1f ms, pc %04X]\n", d, t->pc); break; } } }
     }
-    printf("[USB : clavier %ld requetes, %ld ACK, %ld paquets faux ; souris %ld, %ld, %ld]\n", clavier.setups, clavier.acks, clavier.faux, souris.setups, souris.acks, souris.faux); ec.ecrit(sortie + "_fin.ppm"); printf("[fin : %d images, %d lignes de mauvaise largeur, %d secteurs lus, violations %u]\n", ec.images, ec.fautes, sd.lect, t->violations); t->final(); return t->violations != 0;
+    printf("[USB : clavier %ld requetes, %ld ACK, %ld paquets faux ; souris %ld, %ld, %ld]\n", clavier.setups, clavier.acks, clavier.faux, souris.setups, souris.acks, souris.faux); ec.ecrit(sortie + "_fin.ppm"); if (sd.ecr) { FILE *f = fopen((sortie + "_carte.img").c_str(), "wb"); if (f) { fwrite(sd.m.data(), 1, sd.m.size(), f); fclose(f); } }     // carte modifiee : gardee a cote
+    printf("[fin : %d images, %d lignes de mauvaise largeur, %d secteurs lus, violations %u]\n", ec.images, ec.fautes, sd.lect, t->violations); t->final(); return t->violations != 0;
 }
