@@ -54,6 +54,7 @@ Carte SD, UART, écran, clavier et souris USB sont simulés (`-clavier "2500:ls\
 | Sommet complet (PLL et IP simulées), commandes par l'UART | juste |
 | Son relu par un modèle du PT8211 | 600 échantillons justes ; le code d'origine échoue au même banc |
 | Démarrage d'Irchystem depuis la carte SD | bureau et 5 programmes à 2,0 s, 0 violation du protocole de l'IP |
+| Souris et clavier USB dans l'OS | clic sur le Terminal, `ls` tapé au clavier : la carte SD est listée ([image](images/terminal_simule.png)) |
 
 ### La mémoire du CPU : un gain, sauf sur les tout petits programmes
 

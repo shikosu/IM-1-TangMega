@@ -71,7 +71,7 @@ Conséquence : demander et écrire par groupes de paquets voisins. Le prototype 
 3. **Son** : `ws` doit valoir `s_nx >= 16` pour le PT8211. À corriger à la source, par un paramètre.
 4. **Arbitre mémoire** : jamais de priorité absolue au CPU, sinon l'image 720p est fausse. 3 paquets GPU au plus après chaque paquet CPU.
 5. **`ln_fin`** : le groupe demandé doit arriver en premier, et `ln_fin` un cycle après lui.
-6. **`test_rapide_emu` échoue** (4 échecs) avec le GPU v2 + `LINE_V`. Le correctif s'applique dans la version de portage : `bash mega/outils/arbre.sh <dossier neuf>` fabrique une copie corrigée de `coeurs/` (essai d'origine : 0 échec, à rejouer sur cette copie).
+6. **`test_rapide_emu`** échoue (4 échecs) dans `coeurs/` avec le GPU v2 + `LINE_V`, et **passe en entier (0 échec, 31/12/2026)** dans la version de portage : `bash mega/outils/arbre.sh <dossier neuf>`.
 7. Suite de référence de `coeurs/` : **arrêtée avant la fin**, 130 tests sur 266, 1 échec (celui du point 6). Voir `rapports/suite_reference_partielle.txt`.
 8. **Bancs du GPU** : sans les fichiers `build/verif/*.hex`, certains impriment « OK » sans rien tester. Lancer d'abord les `coeurs/gfx/verif/gen_*.py`.
 
@@ -90,7 +90,7 @@ Elle peut écrire le Verilog et le simuler (Icarus Verilog 12 ou plus, Python av
 1. **Essai GPU + DDR3 sur la carte** (`mega/essai_gpu/`). La synthèse du 30/12/2026 (Verilog de `a39a0bc`) n'a tenu à aucun placement : `clk_core` entre 60,4 et 68,0 MHz pour 74,25. Le même GPU seul tenait 75,01 : dans une puce plus pleine, les chemins justes ne passent plus. **3e tour de fréquence écrit** (`87f5a18`) : cache, arbitre, moteurs et codeur TMDS raccourcis, sans cycle perdu, tous les bancs justes. **À synthétiser** : `bash mega/essai_gpu/construire.sh`, puis `bash mega/essai_gpu/charger.sh 30`.
 2. **L'IM-1 entier** (`mega/coeur/`) : tout marche en simulation, Irchystem compris. **À synthétiser** : `bash mega/coeur/construire.sh`, puis `bash mega/coeur/charger.sh 30`.
 3. Sur la carte, dans l'ordre : invite du moniteur (UART et écran), clavier, microSD, Irchystem, son, souris.
-4. Suite de référence dans une copie faite par `mega/outils/arbre.sh` (`python3 outils/run_tests_par.py -j N`), `outils/test_rapide_emu.py` compris : en cours le 31/12/2026.
+4. Suite de référence dans une copie faite par `mega/outils/arbre.sh` (`python3 outils/run_tests_par.py -j N`), en cours le 31/12/2026 (`test_rapide_emu` : 0 échec).
 5. Ensuite seulement : ponts 16 bits à la place du bus de 8 bits (stratégie (b), `rapports/4_liaison_es.md`), deuxième port USB sur J13.
 
 ## 7. Décisions du 30/12/2026
