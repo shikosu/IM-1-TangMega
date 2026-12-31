@@ -40,6 +40,7 @@ Autres essais :
 | Essai (31/12/2026) | Résultat |
 |---|---|
 | Bancs officiels, `tb_g2dfifo` adapté | **35 sur 35 OK**, 0 ligne en retard en 720p |
+| Les mêmes, rejoués sur un autre PC avec Icarus 13 (`c6b8626`) | **35 sur 35 OK** |
 | Attente maximale du CPU par la fenêtre (limite 767 cycles du bus) | 292 (`tb_g2d54`) |
 | `chevauche.py` | 34 images identiques sur 34 |
 | `sim/attaque/`, 48 graines et essais dirigés | 0 faute ; **22 mutants tués sur 22** (E2 compris) |

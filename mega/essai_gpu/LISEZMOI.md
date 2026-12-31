@@ -54,7 +54,9 @@ Bitstream du placement 4r (synthèse ci-dessous), chargé en SRAM sur le Dock 31
 
 **Écran et LED, constatés à l'œil** : l'image s'affiche bien en HDMI 720p, et la LED V13 clignote (tout est juste). C'est la seule preuve pour le codeur TMDS et les sérialiseurs, que le port série ne contrôle pas.
 
-**Pas encore fait** : un essai long. Le CPU, l'USB, la microSD et le son ne sont pas dans cet essai.
+**Essai long, même chargement, sans recharger la puce** : 12,6 min de marche, **808 images justes, 0 fausse, 0 ligne en retard**, 3,65 milliards de paquets du CPU relus (117 Go), 0 faux. Environ 46 s ne sont pas affichées dans le journal : le débogueur garde les 7,7 premiers Ko quand personne ne lit le port, puis perd la suite. Les compteurs d'erreurs sont cumulés dans la puce et valent encore 0 après, donc cette période est couverte aussi.
+
+Le CPU, l'USB, la microSD et le son ne sont pas dans cet essai.
 
 ## Synthèse du 31/12/2026 : le placement 4r tient tous les délais
 
