@@ -1,0 +1,88 @@
+--- a/es/usb_host_es.v
++++ b/es/usb_host_es.v
+@@ -261,6 +261,8 @@
+     output reg  [6:0]  x_rlen,         // longueur des données reçues (0..64)
+     input  wire [6:0]  x_rd_idx,
+     output wire [7:0]  x_rd_byte,      // donnée reçue n° x_rd_idx
++    input  wire [6:0]  b_rd_idx,               // PORTAGE (Mega, frequence) : lecture de rbuf reservee a la couche BOT, sans passer par le choix du maitre
++    output wire [7:0]  b_rd_byte,
+     output wire        x_busy,
+     // vers le PHY
+     output reg         tx_go,
+@@ -332,6 +334,7 @@
+                        (tx_idx <= on)   ? x_ob_byte :
+                        (tx_idx == on + 7'd1) ? rev8(~ocrc[15:8]) : rev8(~ocrc[7:0]);
+     assign x_rd_byte = rbuf[x_rd_idx + 7'd1];
++    assign b_rd_byte = rbuf[b_rd_idx + 7'd1];
+     reg [15:0] rcrc;                   // CRC16 courant du paquet reçu (sans le PID)
+ 
+     always @(posedge clk) if (rx_we) rbuf[rx_widx] <= rx_wbyte;
+@@ -1119,7 +1122,7 @@
+     reg        blk_bad;                // taille de bloc (octets 4 à 7) différente de 512
+     reg [7:0]  hold;
+     reg [7:0]  csw_stat;
+-    reg        csw_ok;
++    reg        csw_ok, csw_ko;             // PORTAGE : csw_ko = un octet faux au cycle d'avant ; csw_ok en tient compte avant d'etre lu (2 cycles apres le dernier octet)
+     reg [2:0]  last_res;
+     reg [4:0]  fcnt;
+     reg        cmd_q;                  // une commande est arrivée (mémorisée jusqu'à ce que le moteur soit au repos)
+@@ -1199,13 +1202,13 @@
+             off <= 6'd0; cn <= 7'd0; otog <= 1'b0; itog <= 1'b0; wcnt <= 10'd0; errc <= 2'd0; to_ms <= 13'd0;
+             dly <= 14'd0; gcnt <= 5'd0; mark_due <= 1'b0; mark_only <= 1'b0;
+             t_cmd <= C_MARK; t_out <= 1'b0; t_ep <= 4'd0; t_n <= 7'd0; t_dtog <= 1'b0;
+-            hold <= 8'd0; csw_stat <= 8'd0; csw_ok <= 1'b0; last_res <= 3'd0; fcnt <= 5'd0; cmd_q <= 1'b0;
++            hold <= 8'd0; csw_stat <= 8'd0; csw_ok <= 1'b0; csw_ko <= 1'b0; last_res <= 3'd0; fcnt <= 5'd0; cmd_q <= 1'b0;
+             x_go <= 1'b0; x_cmd <= C_MARK; x_out <= 1'b0; x_ep <= 4'd0; x_n <= 7'd0; x_dtog <= 1'b0; x_rd_idx <= 7'd0;
+             ready <= 1'b0; busy <= 1'b0; done <= 1'b0; err_code <= 8'd0; sense <= 8'd0; size <= 32'd0;
+             bw_we <= 1'b0; bw_idx <= 8'd0; bw_data <= 16'd0; fatal <= 1'b0;
+             capl <= 32'd0; blk_bad <= 1'b0; dph <= 1'b0; fi <= 6'd0; wchunk <= 7'd0; txr_idx <= 8'd0;
+         end else begin
+-            x_go <= 1'b0; done <= 1'b0; bw_we <= 1'b0; fatal <= 1'b0;
++            x_go <= 1'b0; done <= 1'b0; bw_we <= 1'b0; fatal <= 1'b0; csw_ko <= 1'b0;
+             if (cmd_go) cmd_q <= 1'b1;
+             if (tick && dly != 14'd0) dly <= dly - 14'd1;
+             if (tick && to_ms != 13'h1FFF) to_ms <= to_ms + 13'd1;
+@@ -1342,8 +1345,9 @@
+                 else begin errc <= errc + 2'd1; ms <= S_CSW; end
+             end
+             S_CSWC: begin                                       // vérifie signature et étiquette, relève l'état
++                if (csw_ko) csw_ok <= 1'b0;
+                 if (x_rd_idx < 7'd8) begin
+-                    if (x_rd_byte != csw_exp(x_rd_idx[3:0], tag)) csw_ok <= 1'b0;
++                    if (x_rd_byte != csw_exp(x_rd_idx[3:0], tag)) csw_ko <= 1'b1;
+                     x_rd_idx <= x_rd_idx + 7'd1;
+                 end else if (x_rd_idx == 7'd8) begin x_rd_idx <= 7'd12; end
+                 else begin
+@@ -1466,12 +1470,12 @@
+     wire [63:0] x_setup;
+     wire [2:0]  x_res;
+     wire [6:0]  x_rd_idx, x_rlen;
+-    wire [7:0]  x_rd_byte;
++    wire [7:0]  x_rd_byte, b_rd_byte;
+     assign x_go     = msc ? b_go  : p_go;
+     assign x_cmd    = msc ? b_cmd : p_cmd;
+     assign x_addr   = msc ? 7'd1  : p_addr;
+     assign x_ep     = msc ? b_ep  : p_ep;
+-    assign x_rd_idx = msc ? b_rd_idx : p_rd_idx;
++    assign x_rd_idx = p_rd_idx;            // PORTAGE : la couche BOT a sa propre lecture (b_rd_byte)
+     assign x_out    = msc & b_out;
+     assign x_n      = b_n;
+     assign x_dtog   = b_dtog;
+@@ -1499,7 +1503,7 @@
+         .clk(clk), .rst_n(rst_n), .fs(fs),
+         .x_go(x_go), .x_cmd(x_cmd), .x_addr(x_addr), .x_ep(x_ep), .x_setup(x_setup),
+         .x_out(x_out), .x_n(x_n), .x_dtog(x_dtog), .x_ob_idx(x_ob_idx), .x_ob_byte(x_ob_byte),
+-        .x_done(x_done), .x_res(x_res), .x_rlen(x_rlen), .x_rd_idx(x_rd_idx), .x_rd_byte(x_rd_byte),
++        .x_done(x_done), .x_res(x_res), .x_rlen(x_rlen), .x_rd_idx(x_rd_idx), .x_rd_byte(x_rd_byte), .b_rd_idx(b_rd_idx), .b_rd_byte(b_rd_byte),
+         .x_busy(x_busy),
+         .tx_go(tx_go), .tx_len(tx_len), .tx_idx(tx_idx), .tx_byte(tx_byte), .eop_go(eop_go),
+         .tx_busy(tx_busy), .rx_active(rx_active), .rx_we(rx_we), .rx_widx(rx_widx),
+@@ -1521,7 +1525,7 @@
+         .clk(clk), .rst_n(rst_n), .en(msc), .tick(tick),
+         .ep_in(ep_in), .ep_out(ep_out), .mpi(mpi), .mpo(mpo),
+         .x_go(b_go), .x_cmd(b_cmd), .x_out(b_out), .x_ep(b_ep), .x_n(b_n), .x_dtog(b_dtog),
+-        .x_done(x_done), .x_res(x_res), .x_rlen(x_rlen), .x_rd_idx(b_rd_idx), .x_rd_byte(x_rd_byte),
++        .x_done(x_done), .x_res(x_res), .x_rlen(x_rlen), .x_rd_idx(b_rd_idx), .x_rd_byte(b_rd_byte),
+         .x_ob_idx(x_ob_idx), .x_ob_byte(x_ob_byte),
+         .cmd_go(cmd_go), .cmd_lba(cmd_lba), .cmd_wr(cmd_wr), .txr_idx(txr_idx), .txr_q(txr_q),
+         .ready(dsk_ready), .busy(dsk_busy), .done(dsk_done), .err_code(dsk_code), .sense(dsk_sense), .size(dsk_size),

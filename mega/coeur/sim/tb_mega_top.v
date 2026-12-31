@@ -20,5 +20,5 @@ module tb_mega_top;
         if (dut.u_ddr3.m.mem[(7*8192 + 'h123) >> 4][16*3 +: 16] !== 16'h5A5A) begin err = err + 1; $display("ECHEC : DDR3"); end
         if (led_n !== 0 || pm[7:6] !== 2'b00 || cs_n !== 1 || pa_n !== 1 || dir !== 1 || dut.u_ddr3.m.vio != 0) begin err = err + 1; $display("ECHEC : led %b pmod %b cs %b pa %b dir %b violations %0d", led_n, pm, cs_n, pa_n, dir, dut.u_ddr3.m.vio); end
         n0 = n; btn_n[0] = 0; #100000 if (!dut.u_im1.cpu_n == 0) begin err = err + 1; $display("ECHEC : le bouton n'agit pas"); end btn_n[0] = 1; invite(n0); ligne("r f0a0", 6); if (!voit(n0, "F0A0: 6F01")) begin err = err + 1; $display("ECHEC : apres le bouton"); end
-        if (err == 0) $display("OK tb_mega_top : %0d us simulees", $time / 1000); else $display("ECHEC tb_mega_top : %0d erreur(s)", err); $finish; end
+        if (err == 0) $display("\nOK tb_mega_top : %0d us simulees", $time / 1000); else $display("\nECHEC tb_mega_top : %0d erreur(s)", err); $finish; end
 endmodule
