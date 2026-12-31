@@ -44,7 +44,10 @@ Autres essais :
 | `chevauche.py` | 34 images identiques sur 34 |
 | `sim/attaque/`, 48 graines et essais dirigés | 0 faute ; **22 mutants tués sur 22** (E2 compris) |
 | 4 bancs 720p avec `+cpup=1 +gpa=3`, moteur en marche | 4 sur 4 OK ; CPU : 286 cycles du bus au pire ; balayage : 366 cycles au pire |
+| `bancs.sh -a` (vrai pont, vrai arbitre) avec `+cpup=1 +gpa=3` | 10 bancs sur 10 OK ; 832 005 lectures du CPU de banc vérifiées, 0 fausse |
 | Codeur TMDS réécrit (`sim/tb_tmds.v`) | égal à l'original sur les 256 octets et les 9 disparités possibles |
+
+`retard 1` s'affiche dans 11 bancs courts, à toutes les versions, jamais en 720p. Ces bancs balayent un écran réduit, beaucoup plus vite que le vrai. Le GPU d'origine avec sa SDRAM signale lui aussi des lignes en retard dans les deux que j'ai rejoués (`tb_gtri_z`, `tb_gtransp_ale`) : ce n'est pas un défaut du cache.
 
 ### Résultats sur le 2e tour (Verilog de `a39a0bc`)
 
