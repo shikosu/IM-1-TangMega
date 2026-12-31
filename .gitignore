@@ -11,3 +11,6 @@ __pycache__/
 # Gowin EDA
 impl/
 *.gprj.user
+
+# Sorties des bancs du portage
+mega/**/sim/w/
