@@ -14,6 +14,7 @@ CPU, entrées/sorties, GPU et mémoire dans une seule puce. Mêmes adresses et m
 | `mega_top.v` | Ce qui dépend de la puce : 5 PLL, IP DDR3, HDMI, tri-états USB, LED |
 | `mega.cst`, `mega.sdc` | Broches (en plus de celles de `test_ddr3` et `essai_gpu`) et horloges |
 | `construire.sh`, `charger.sh` | Synthèse sur le Mac, puis chargement **en SRAM** |
+| `essais/collision.asm` | Programme de contrôle de la RAM interne, à envoyer par l'UART |
 | `../mem/pont_cpu.v` | Mémoire du CPU vers la DDR3, avec un cache de 64 Ko |
 | `../cpu/im1_ddr.patch`, `../es/usb_host_es.patch` | Les seules lignes changées dans le CPU et dans l'USB. `../outils/sources.sh` les applique à une copie de `coeurs/` |
 
@@ -81,7 +82,28 @@ Une ligne déjà dans le cache arrive en 5 cycles au lieu de 9 ; une ligne absen
 | microSD (copie de celle des Tang Nano, FAT32) et démarrage d'Irchystem | **juste**, le bureau s'affiche |
 | Son sur la prise jack (`tone.asm`, note de 492 Hz) | **juste** à l'oreille : la correction du format PT8211 est bonne |
 | Souris USB dans Irchystem, sur le même port que le clavier (un à la fois) | **juste** |
-| Usage de l'OS (Terminal, compilation, écriture sur la carte SD), clé USB, port USB 2, essai long | à faire |
+| `coeurs/exemples/fs_diag15.asm` (écritures fantômes de la RAM interne, vues sur la Tang Nano) | **juste** : 5 passes, `n=0000` à chaque fois |
+| Système de fichiers de la microSD, contrôlé ensuite par macOS (`diskutil verifyVolume`) | **sain** : code 0, aucun cluster orphelin. Nombre de clusters libres marqué « inconnu » : c'est ce que fait le moniteur à sa première écriture, ce n'est pas une faute |
+| `essais/collision.asm` (règle des 16 mots de la BSRAM, ci-dessous) | à faire |
+| Fichier compilé dans l'OS relu sur la carte SD, clé USB, port USB 2, essai long | à faire |
+
+### Lire une instruction pendant une écriture dans le même groupe de 16 mots
+
+Le guide de la puce (UG300) interdit ce cas, qui peut arriver quand un programme écrit une variable rangée juste à côté de son code. Ni la synthèse ni la simulation ne le signalent. `essais/collision.asm` le provoque 100 352 fois en 10 s environ, moitié dans le groupe du code, moitié à la même place 0x4000 plus loin, et compte trois fautes : instruction mal lue (`I`), case écrite fausse (`E`), case voisine changée (`V`).
+
+| Contrôle du programme (31/12/2026, simulation, 8 passes sur 64) | Résultat |
+|---|---|
+| Verilog du portage, RAM saine | `fin : JUSTE`, 12 544 collisions comptées pour 12 544 essais |
+| Trois pannes ajoutées exprès dans la RAM (un bit d'instruction faux, écriture perdue, voisine changée) | `fin : FAUX` à chaque fois, dans le bon compteur |
+| Émulateur rapide, 64 passes | `fin : JUSTE` |
+| Pour comparer : `fs_diag15.asm` ; moniteur au repos et `mt` | **0 collision** : ils ne disent rien de cette règle |
+
+```
+cd coeurs
+python3 outils/im1send.py ../mega/coeur/essais/collision.asm --follow
+```
+
+Attendu : 8 lignes `I=0000 E=0000 V=0000`, puis `fin : JUSTE`. Un arrêt avant `fin` est aussi une faute (le CPU a exécuté un mot faux).
 
 ## Synthèse du 31/12/2026 : le placement 2r tient tous les délais
 
@@ -109,4 +131,4 @@ bash mega/coeur/charger.sh 30          # charge en SRAM, puis lit l'UART 30 s
 
 Attendu : l'invite `IM-1 Moniteur v0.2 FAT32` sur l'UART et à l'écran, LED V13 allumée. Premières commandes, dans un terminal série à 115 200 bauds, avec les réponses de la simulation : `r f0a0` → `F0A0: 6F01` (GPU présent), `r f0f0` → `F0F0: 0005` (E/S et GPU prêts), `mt` → `MT : OK` (test des 8 Mo du CPU). Avec une carte microSD qui contient `IRCHYS.IMX`, le bureau arrive tout seul après environ 2 s.
 
-**Pas encore vérifié sur la carte** : écriture sur la microSD, usage prolongé d'Irchystem, clé USB, port USB 2 (J13).
+**Pas encore vérifié sur la carte** : `essais/collision.asm`, contenu d'un fichier écrit par l'OS sur la microSD, usage prolongé d'Irchystem, clé USB, port USB 2 (J13).

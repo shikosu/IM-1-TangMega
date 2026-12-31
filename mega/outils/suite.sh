@@ -6,7 +6,7 @@
 I=$(cd "$(dirname "$0")" && pwd); D=$1; shift; J=4; P=1/1; L=0
 while [ $# -gt 0 ]; do case "$1" in -j) J=$2; shift 2;; -p) P=$2; shift 2;; -l) L=1; shift;; *) break;; esac; done
 bash "$I/arbre.sh" "$D" > /dev/null && cd "$D" || exit 1
-command -v mkfs.fat rsync mcopy > /dev/null || echo "ATTENTION : mkfs.fat, mcopy ou rsync absent, des tests echoueront"
+for c in mkfs.fat rsync mcopy; do command -v $c > /dev/null || echo "ATTENTION : $c absent, des tests echoueront"; done
 python3 - "$J" "$P" "$L" "$@" <<'P'
 import sys
 sys.path.insert(0, 'outils'); import run_tests_par as r
