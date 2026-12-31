@@ -12,7 +12,7 @@ create_clock -name bus_clk -period 39.683 [get_ports {bus_clk}]
 set_clock_groups -asynchronous -group [get_clocks {clk_core}] -group [get_clocks {clk_pix}] -group [get_clocks {bus_clk}]
 X
 { echo "set_device -device_version C GW5AST-LV138PG484AC1/I0"; echo "set_option -verilog_std sysv2017"
-  for f in "$M"/{gfx_ref,moteur_gfx,tri_gfx,memc_gfx,ecr_diff}.v "$C"/gfx/{geo_gfx,video_gfx,tmds_gfx}.v "$S/mem_serie.v" "$W/sdtest.v"; do echo "add_file -type verilog {$f}"; done
+  for f in "$M"/{gfx_ref,moteur_gfx,tri_gfx,memc_gfx,ecr_diff,tmds_gfx}.v "$C"/gfx/{geo_gfx,video_gfx}.v "$S/mem_serie.v" "$W/sdtest.v"; do echo "add_file -type verilog {$f}"; done
   echo "add_file -type sdc {$W/gpu.sdc}
 set_option -top_module im1gfx_core
 set_option -output_base_name e

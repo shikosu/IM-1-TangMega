@@ -3,6 +3,7 @@
 //    - ecriture double : couleur et Z d'une travee partent ensemble (dz2, addr2, wdata2), sauf si les deux plans sont a moins de 256 demi-mots ;
 //    - annonce de la boite du triangle, ou de chaque travee si la boite depasse 64 pixels (h_go, h_a0, h_a1, ...) : le cache la charge d'avance ;
 //    - busy sort d'une bascule, et descend un cycle plus tard (frequence) ;
+//    - parcours : additions des aretes faites avant le choix, copies de a_row et a_neg (frequence, meme fonction) ;
 //    - plus de limite de page SDRAM dans la longueur des rafales ; pix_add sur 3 bits (jusqu'a 4 demi-mots par cycle).
 //  Registres, commandes et images : inchanges. Voir : diff coeurs/gfx/tri_gfx.v mega/gfx/tri_gfx.v
 // =============================================================================
@@ -470,10 +471,12 @@ module im1gfx_tri #(
     wire        s_neg  = ~fin_l & (avance ? dir : ~dir);    // pas vers la gauche
     wire signed [32:0] sa0 = {{11{Ar0[17]}}, Ar0, 4'b0000}, sa1 = {{11{Ar1[17]}}, Ar1, 4'b0000}, sa2 = {{11{Ar2[17]}}, Ar2, 4'b0000};
     wire signed [32:0] eb0 = {{11{Br0[17]}}, Br0, 4'b0000}, eb1  = {{11{Br1[17]}}, Br1, 4'b0000}, eb2 = {{11{Br2[17]}}, Br2, 4'b0000};
-    // registre ± opérande avec UN additionneur : {r, 1} + {opérande ou son complément, neg}
-    wire [33:0] ea0 = {ec0, 1'b1} + {(fin_l ? eb0 : sa0) ^ {33{s_neg}}, s_neg};
-    wire [33:0] ea1 = {ec1, 1'b1} + {(fin_l ? eb1 : sa1) ^ {33{s_neg}}, s_neg};
-    wire [33:0] ea2 = {ec2, 1'b1} + {(fin_l ? eb2 : sa2) ^ {33{s_neg}}, s_neg};
+    // PORTAGE : les trois résultats possibles (ligne suivante, pas à gauche, pas à droite) sont calculés en même temps, et fin_l et s_neg, qui arrivent tard, ne font que
+    // choisir (l'original choisissait l'opérande, puis additionnait sur 33 bits : chemin fm → ec0). fin_l = 1 impose s_neg = 0 : même valeur dans tous les cas.
+    wire signed [32:0] eb_0 = ec0 + eb0, eg_0 = ec0 - sa0, ed_0 = ec0 + sa0, eb_1 = ec1 + eb1, eg_1 = ec1 - sa1, ed_1 = ec1 + sa1, eb_2 = ec2 + eb2, eg_2 = ec2 - sa2, ed_2 = ec2 + sa2;
+    wire [33:0] ea0 = {fin_l ? eb_0 : s_neg ? eg_0 : ed_0, 1'b0};
+    wire [33:0] ea1 = {fin_l ? eb_1 : s_neg ? eg_1 : ed_1, 1'b0};
+    wire [33:0] ea2 = {fin_l ? eb_2 : s_neg ? eg_2 : ed_2, 1'b0};
     // ---- travée ----
     reg  [7:0]  cn;                           // pixels déjà écrits de la travée
     reg         cs;                           // cn ≠ 0
@@ -483,21 +486,22 @@ module im1gfx_tri #(
     wire        remise = w_en & (coupe | (fin_l & (cs | emit)));     // la travée est finie : elle passe à la section 6
 
     // ---- attributs : un cycle de RETARD sur les arêtes (les ordres du parcours sont mis dans des registres) ----
-    reg         a_en, a_row, a_neg;
+    // PORTAGE : une copie de a_row et a_neg par attribut (elles pilotaient ensemble plus de 180 additions) ; syn_preserve : ne pas les refondre
+    reg         a_en; reg [5:0] a_row /* synthesis syn_preserve = 1 */; reg [5:0] a_neg /* synthesis syn_preserve = 1 */;
     reg  [32:0] ucur0 /* synthesis syn_dspstyle = "dsp" */;
     reg  [32:0] ucur4 /* synthesis syn_dspstyle = "dsp" */;
     reg  [32:0] ucur5 /* synthesis syn_dspstyle = "dsp" */;
     reg  [24:0] ucur1 /* synthesis syn_dspstyle = "dsp" */;
     reg  [24:0] ucur2 /* synthesis syn_dspstyle = "dsp" */;
     reg  [24:0] ucur3 /* synthesis syn_dspstyle = "dsp" */;
-    wire [33:0] ua0 = {ucur0, 1'b1} + {(a_row ? gy0 : gx0) ^ {33{a_neg}}, a_neg};
-    wire [33:0] ua4 = {ucur4, 1'b1} + {(a_row ? gy4 : gx4) ^ {33{a_neg}}, a_neg};
-    wire [33:0] ua5 = {ucur5, 1'b1} + {(a_row ? gy5 : gx5) ^ {33{a_neg}}, a_neg};
-    wire [25:0] ua1 = {ucur1, 1'b1} + {(a_row ? gy1 : gx1) ^ {25{a_neg}}, a_neg};
-    wire [25:0] ua2 = {ucur2, 1'b1} + {(a_row ? gy2 : gx2) ^ {25{a_neg}}, a_neg};
-    wire [25:0] ua3 = {ucur3, 1'b1} + {(a_row ? gy3 : gx3) ^ {25{a_neg}}, a_neg};
+    wire [33:0] ua0 = {ucur0, 1'b1} + {(a_row[0] ? gy0 : gx0) ^ {33{a_neg[0]}}, a_neg[0]};
+    wire [33:0] ua4 = {ucur4, 1'b1} + {(a_row[4] ? gy4 : gx4) ^ {33{a_neg[4]}}, a_neg[4]};
+    wire [33:0] ua5 = {ucur5, 1'b1} + {(a_row[5] ? gy5 : gx5) ^ {33{a_neg[5]}}, a_neg[5]};
+    wire [25:0] ua1 = {ucur1, 1'b1} + {(a_row[1] ? gy1 : gx1) ^ {25{a_neg[1]}}, a_neg[1]};
+    wire [25:0] ua2 = {ucur2, 1'b1} + {(a_row[2] ? gy2 : gx2) ^ {25{a_neg[2]}}, a_neg[2]};
+    wire [25:0] ua3 = {ucur3, 1'b1} + {(a_row[3] ? gy3 : gx3) ^ {25{a_neg[3]}}, a_neg[3]};
     always @(posedge clk) begin
-        a_en <= w_en; a_row <= fin_l; a_neg <= s_neg;
+        a_en <= w_en; a_row <= {6{fin_l}}; a_neg <= {6{s_neg}};
         if (fin_v & (fin_u == 3'd0)) ucur0 <= fsum;       else if (a_en) ucur0 <= ua0[33:1];
         if (fin_v & (fin_u == 3'd1)) ucur1 <= fsum[24:0]; else if (a_en) ucur1 <= ua1[25:1];
         if (fin_v & (fin_u == 3'd2)) ucur2 <= fsum[24:0]; else if (a_en) ucur2 <= ua2[25:1];

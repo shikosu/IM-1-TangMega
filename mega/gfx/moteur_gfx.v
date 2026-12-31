@@ -2,6 +2,7 @@
 //  VERSION DE PORTAGE (Tang Mega 138K) de coeurs/gfx/moteur_gfx.v, pour le cache memc_gfx.v devant la DDR3. Differences, et rien d'autre :
 //    - CLEAR et FILL : ecriture constante (fill, fill_c, fill_m), sans envoyer les mots un par un ; GFX_PIX est compte un cycle apres l'acquittement ;
 //    - BLIT : annonce du rectangle lu et ecrit (h_go, h_a0, h_s0, ...) : le cache le charge d'avance ;
+//    - comparaisons du BLIT et chargement de gd faits plus tot (frequence, meme fonction) ;
 //    - plus de limite de page SDRAM dans la longueur des rafales.
 //  Registres, commandes et images : inchanges. Voir : diff coeurs/gfx/moteur_gfx.v mega/gfx/moteur_gfx.v
 // =============================================================================
@@ -372,6 +373,9 @@ module im1gfx_moteur #(
     reg         samesurf, rdown, rf, inr_r;
     reg  [21:0] srow, drow, sstep, dstep, sa, da;
     reg  [10:0] seglen;
+    // PORTAGE : comparaisons du BLIT faites un cycle avant (rem, seglen, nwv et rowsl ne bougent plus depuis au moins 4 etats quand elles servent)
+    reg         fin_seg, fin_bl, deb_lig;
+    always @(posedge clk) begin fin_seg <= (rem == {7'd0, seglen}); fin_bl <= (rowsl == 18'sd1); deb_lig <= (rem == nwv); end
     wire signed [17:0] lx18 = {{2{lx[15]}}, lx}, ly18 = {{2{ly[15]}}, ly};
     wire        inr = (lx18 >= 18'sd0) && (lx18 < tW18) && (ly18 >= 18'sd0) && (ly18 < tH18);
     wire signed [20:0] le2 = {lerr, 1'b0};
@@ -421,11 +425,12 @@ module im1gfx_moteur #(
                 if (sh[S_LF1]) if (bx_idle) begin lact <= 1'b0; `GO(S_LF1, S_FQ) end
                 if (rvalid & lact) lwa <= lwa + 8'd1;
                 if (sh[S_FG] & lst) begin lra <= lra + 9'd1; lcnt <= lcnt - 10'd1; end
+                if (sh[S_FG]) gd <= fqm;                                     // PORTAGE : charge sans attendre le decodage (gd ne sert qu'en S_G1, juste apres)
                 if (sh[S_FG]) begin                                          // fqm = mot en tête, sorti de la FIFO ou de la liste à ce front
                     if (ishdr) begin
                         hdr <= fqm; fidx <= 5'd0; fnum <= plen(fqm[15:8]); lvc <= (fqm[15:8] == C_LINE_V);
                         if (!known(fqm[15:8])) begin unk_r <= 1'b1; `GO(S_FG, S_IDLE) end
-                        else if (is3d(fqm[15:8])) begin gd <= fqm; ishdr <= 1'b0; `GO(S_FG, S_G1) end        // 3D : en-tête → géométrie
+                        else if (is3d(fqm[15:8])) begin ishdr <= 1'b0; `GO(S_FG, S_G1) end        // 3D : en-tête → géométrie
                         else `GO(S_FG, S_T2)
                     end else begin
                         case (fidx)
@@ -436,7 +441,7 @@ module im1gfx_moteur #(
                         if (hdr[15:8] == 8'h10) begin tw_we <= 1'b1; tw_i <= fidx; tw_d <= fqm; end      // TRI_2D : mot → module triangle
                         if (hdr[15:8] == 8'h16) begin tw_we <= 1'b1; tw_i <= txmap(fidx); tw_d <= fqm; end   // TRI_TEX : idem, 6 mots par sommet
                         fidx <= fidx + 5'd1;
-                        if (is3d(hdr[15:8])) begin gd <= fqm; `GO(S_FG, S_G1) end                        // 3D : mot → géométrie
+                        if (is3d(hdr[15:8])) `GO(S_FG, S_G1)                        // 3D : mot → géométrie
                         else if (fidx + 5'd1 == fnum) `GO(S_FG, dispatch(hdr[15:8]))
                         else `GO(S_FG, S_FQ)
                     end
@@ -685,9 +690,9 @@ module im1gfx_moteur #(
                 end
                 if (sh[S_BS6]) if (bx_idle) begin
                     rem <= rem - {7'd0, seglen};
-                    if (rem == {7'd0, seglen}) begin                  // ligne finie
+                    if (fin_seg) begin                                // ligne finie (rem == seglen)
                         srow <= srow + sstep; drow <= drow + dstep; rowsl <= rowsl - 18'sd1; rem <= nwv;
-                        `GO(S_BS6, (rowsl == 18'sd1) ? S_IDLE : S_BS0)
+                        `GO(S_BS6, fin_bl ? S_IDLE : S_BS0)
                     end else `GO(S_BS6, S_BS0)
                 end
         end
@@ -770,7 +775,7 @@ module im1gfx_moteur #(
     reg         h_1;
     always @(posedge clk or negedge rst_n) if (!rst_n) begin h_go <= 1'b0; h_e <= 2'd0; h_a0 <= 22'd0; h_a1 <= 22'd0; h_s0 <= 22'd0; h_s1 <= 22'd0; h_w <= 12'd0; h_r <= 12'd0; h_pas <= 1'b0; h_1 <= 1'b0; end
     else begin
-        h_go <= 1'b0; h_pas <= sh[S_BS4] & bx_idle & (rem == nwv);
+        h_go <= 1'b0; h_pas <= sh[S_BS4] & bx_idle & deb_lig;
         if (sh[S_BL11]) h_1 <= 1'b1;
         if (sh[S_BS3] & h_1) begin
             h_1 <= 1'b0; h_go <= 1'b1; h_e <= {hdr[1], 1'b1}; h_a0 <= sa; h_a1 <= da; h_s0 <= sstep; h_s1 <= dstep; h_w <= nwv[11:0]; h_r <= rowsl[11:0];

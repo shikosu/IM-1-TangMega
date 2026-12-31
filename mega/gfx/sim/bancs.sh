@@ -26,8 +26,8 @@ un() {
     s=$(date +%s); L=$W/out/$b.log
     # tb_g2dfifo seul est adapte (tb_g2dfifo.patch) : il supposait un CLEAR lent, et 0 ecriture apres un reset. Voir REPRISE.md § 7.
     if [ $b = tb_g2dfifo ]; then f=$W/tb_g2dfifo.v; patch -s -o "$f" tb_g2d.v "$S/tb_g2dfifo.patch" || { echo "$b PATCH"; return; }; fi
-    iverilog -g2012 -DIM1_SIM -DBANC $A -s $b -o "$W/out/$b" $f tb_gvid.v gfx/verif/sdram_rafale_model.v im1_ref.v gfx/video_gfx.v gfx/tmds_gfx.v gfx/geo_gfx.v \
-        "$M/gfx_ref.v" "$M/moteur_gfx.v" "$M/tri_gfx.v" "$M/memc_gfx.v" "$M/ecr_diff.v" "$W/sdtest.v" "$S/ddr_modele.v" ${A:+"$S/ddr_arb.v" "$M"/../mem/*.v} "$S/memc_banc.v" \
+    iverilog -g2012 -DIM1_SIM -DBANC $A -s $b -o "$W/out/$b" $f tb_gvid.v gfx/verif/sdram_rafale_model.v im1_ref.v gfx/video_gfx.v gfx/geo_gfx.v \
+        "$M/gfx_ref.v" "$M/moteur_gfx.v" "$M/tri_gfx.v" "$M/memc_gfx.v" "$M/ecr_diff.v" "$M/tmds_gfx.v" "$W/sdtest.v" "$S/ddr_modele.v" ${A:+"$S/ddr_arb.v" "$M"/../mem/*.v} "$S/memc_banc.v" \
         "$S/bilan.v" > "$L" 2>&1 || { echo "$b COMPILATION (voir $L)"; return; }
     vvp -n "$W/out/$b" $O > "$L" 2>&1
     r=$(grep -E '^(OK|ECHEC)' "$L" | tail -1 | cut -c1-70); [ -n "$r" ] || r="ECHEC : pas de ligne OK/ECHEC"
