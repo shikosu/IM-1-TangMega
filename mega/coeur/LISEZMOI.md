@@ -1,6 +1,6 @@
 # L'IM-1 entier dans la Tang Mega 138K
 
-CPU, entrées/sorties, GPU et mémoire dans une seule puce. Mêmes adresses et mêmes registres que sur les trois Tang Nano : **Irchystem tourne sans changement en simulation**. Rien de ce dossier n'a encore été synthétisé ni essayé sur la carte.
+CPU, entrées/sorties, GPU et mémoire dans une seule puce. Mêmes adresses et mêmes registres que sur les trois Tang Nano : **Irchystem tourne sans changement en simulation**. Synthétisé le 31/12/2026 avec tous les délais tenus, **pas encore essayé sur la carte**.
 
 ![Irchystem sur le Verilog du portage, simulé](images/irchystem_simule.png)
 
@@ -71,6 +71,23 @@ Cycles de 25,2 MHz depuis la première demande, mêmes bancs, même mesure (`cpu
 
 Une ligne déjà dans le cache arrive en 5 cycles au lieu de 9 ; une ligne absente en demande une vingtaine.
 
+## Synthèse du 31/12/2026 : le placement 2r tient tous les délais
+
+Verilog de `c6b8626`, Gowin V1.9.11.03 Education, `construire.sh 4r 2r 3r 1r` (3r et 1r pas essayés : arrêt au premier qui tient). Fréquences en MHz, marge entre parenthèses.
+
+| Horloge | Demandé | 4r | **2r** |
+|---|---|---|---|
+| `clk_core` (GPU) | 74,25 | 64,41 (− 2,058 ns) | **83,08 (+ 1,431 ns)** |
+| `util` (IP DDR3) | 100 | 96,98 (− 0,311 ns) | **110,54 (+ 0,954 ns)** |
+| `clk_pix` | 74,25 | 104,53 (+ 3,902 ns) | 101,95 (+ 3,660 ns) |
+| `clk_usb` | 48 | 64,42 (+ 5,310 ns) | 64,36 (+ 5,295 ns) |
+| `clk_bus` (CPU) | 25,2 | 46,69 (+ 18,263 ns) | 46,98 (+ 18,396 ns) |
+| Points en retard | 0 | 95 | **0** |
+
+Occupation : 32 % de la logique, 19 % des bascules, 200 BSRAM sur 340, 19,5 DSP sur 298, 5 PLL sur 12.
+
+Le 4r, le seul bon pour `mega/essai_gpu/`, échoue ici (`u_fetch/busy` → `wi`, puis les arêtes du triangle), et le 2r y échouait : le bon placement change d'un projet à l'autre, il faut les essayer.
+
 ## Sur le Mac
 
 ```
@@ -78,6 +95,6 @@ bash mega/coeur/construire.sh          # arrêt au premier placement qui tient t
 bash mega/coeur/charger.sh 30          # charge en SRAM, puis lit l'UART 30 s
 ```
 
-Attendu : l'invite `IM-1 Moniteur v0.2 FAT32` sur l'UART et à l'écran, LED V13 allumée. Avec une carte microSD qui contient `IRCHYS.IMX`, le bureau arrive tout seul après environ 2 s.
+Attendu : l'invite `IM-1 Moniteur v0.2 FAT32` sur l'UART et à l'écran, LED V13 allumée. Premières commandes, dans un terminal série à 115 200 bauds, avec les réponses de la simulation : `r f0a0` → `F0A0: 6F01` (GPU présent), `r f0f0` → `F0F0: 0005` (E/S et GPU prêts), `mt` → `MT : OK` (test des 8 Mo du CPU). Avec une carte microSD qui contient `IRCHYS.IMX`, le bureau arrive tout seul après environ 2 s.
 
-**Pas vérifié** : les fréquences, l'USB et la microSD sur les vraies broches, le son, l'écran.
+**Pas vérifié** : tout ce qui se passe sur la carte (CPU, USB, microSD, son, écran).
