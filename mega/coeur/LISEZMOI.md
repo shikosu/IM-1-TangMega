@@ -56,6 +56,7 @@ Carte SD, UART, écran, clavier et souris USB sont simulés (`-clavier "2500:ls\
 | Bancs officiels USB, clavier, souris et clé (`mega/es/sim/usb.sh`), contrôleur raccourci | 70 sur 70 |
 | Démarrage d'Irchystem depuis la carte SD | bureau et 5 programmes à 2,0 s, 0 violation du protocole de l'IP |
 | Souris et clavier USB dans l'OS | clic sur le Terminal, `ls` tapé au clavier : la carte SD est listée ([image](images/terminal_simule.png)) |
+| Compilation dans l'OS : `cc suivre.c` au Terminal, écriture sur la carte SD | `SUIVRE.IRX` identique octet pour octet à celui de `cc.mac` et `as.mac` ; `SUIVRE.S` ne diffère que par la casse d'un nom de fichier ; `fsck.fat` ne trouve rien ([image](images/compilation_simulee.png)) |
 
 ### La mémoire du CPU : un gain, sauf sur les tout petits programmes
 

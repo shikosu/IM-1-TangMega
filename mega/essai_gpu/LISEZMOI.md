@@ -46,4 +46,4 @@ LED V13 : éteinte = démarrage, clignote = tout est juste, fixe = une erreur a 
 Pannes volontaires, l'essai doit échouer : `+panne_cpu=500` (une écriture du CPU perdue), `+perdu=23100` (un paquet de l'image jamais écrit).
 Compter 10 à 20 minutes par passage. Le modèle de l'IP est simplifié : il ne remplace pas l'essai sur la carte.
 
-Dernier passage complet (31/12/2026, 3e tour, Verilog du GPU et de l'arbitre de `87f5a18`) : auto-test juste, 2 images identiques au modèle avec l'écran actif, 0 ligne en retard, 386 465 paquets du CPU relus sans faute, 0 violation du protocole.
+Dernier passage complet (31/12/2026, 3e tour, Verilog du GPU et de l'arbitre de `87f5a18`) : auto-test juste, 2 images identiques au modèle avec l'écran actif, 0 ligne en retard, 386 465 paquets du CPU relus sans faute, 0 violation du protocole. Les deux pannes volontaires sont détectées, chacune du bon côté.
